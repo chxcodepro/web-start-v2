@@ -53,7 +53,7 @@ export async function requestAnthropic(config: AiConfig, messages: AiMessage[], 
   const { system, user } = splitMessages(messages);
   // 重试和超时由这里和前端控制，SDK 不再自动重试
   const client = new Anthropic({ apiKey: config.apiKey, baseURL: config.endpoint, maxRetries: 0 });
-  // 当前模型的思考模式关不掉，用 effort 控制思考量；归类任务用 low 就够
+  // 当前模型的思考模式关不掉，用 effort 控制思考量；翻译和写备注用 low 就够
   const effort = (efforts.has(config.reasoningEffort) ? config.reasoningEffort : "low") as Effort;
   const enabled: Record<Feature, boolean> = { fallbacks: fallbackModels.has(config.model), effort: true, format: Boolean(options.schema) };
   const adjusted = new Set<Feature>();

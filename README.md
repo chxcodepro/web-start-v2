@@ -15,7 +15,6 @@
 - Star 同步后自动把英文简介翻译成中文写进备注；编辑项目时可以让 AI 结合 README 分析出一条备注
 - GitHub Release 版本与文件选择、代理加速下载；访客可下载公开 Star，无 Release 时下载默认分支源码
 - 无确认直接取消 Star，失败自动回滚，成功后可撤销
-- AI 整理：可以只用现有分组，也可以先让 AI 提议新分组、确认后再归类；审阅和整理结果里都带上项目简介，应用后可撤销
 - MCP 接口（`/api/mcp`）：AI 客户端可以读取书签和 Star 做分析；带令牌可读未公开内容，并能 Star 仓库、添加书签、调整分组
 - Supabase 仅由服务端访问；公开页面使用 Next.js 缓存
 - 未配置外部服务时自动使用演示数据，仍可构建和预览
@@ -84,16 +83,9 @@ npm run dev
 
 Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DOWNLOAD_PROXY` 更换代理前缀；设为 `direct` 则直接使用 GitHub 下载地址。访客只能查询当前公开展示的 Star，管理员可查询全部 Star；Release 元数据由服务端读取并缓存五分钟，GitHub Token 不会发送给浏览器或下载代理。
 
-## 4. 配置 AI 整理（可选）
+## 4. 配置 AI（可选）
 
-管理模式的工具条里有「AI 整理」：选择范围（勾选的条目、未分组的 Star 或全部）和分组方式后，AI 参考现有分组的名称和每组示例，为每一项挑选合适的分组。建议按目标分组列出，每一项都带着简介（Star 用中文备注），已经分好组的还会标出原来所在的分组；可以取消勾选或改成别的分组，确认后才会保存。应用后会列出每个分组放进了哪些项目，可以直接撤销，关掉后右下角提示里也能撤销。
-
-分组方式有两种，会记住上次的选择：
-
-- **只用现有分组**：AI 只从你已有的分组里选，没有合适分组的保持不动。空分组也会提供给 AI，按名称理解，所以可以先手动建好分组再整理。一个分组都没有时不能用这种方式。
-- **允许新建分组**：AI 先把这次的条目整体看一遍，提议最多 5 个新分组（附说明和大概数量）。你可以改名、删掉或自己加，确认后再归类；归类时只会用现有分组和你确认的新分组。应用时只创建实际有项目放进去的新分组，撤销时这些新分组会一起删除。
-
-已经分好组的条目，只有 AI 把握大的移动建议才会默认勾选，免得打乱你手动整理过的分组。
+AI 用于 Star 的中文备注：同步后把英文简介翻译成中文，编辑项目时「AI 分析」结合 README 写一条备注（见第 3 节）。没有配置 AI 时，同步照常进行，只是不翻译。
 
 支持三种接口格式，`AI_PROVIDER` 决定用哪种格式和哪组请求参数；不填时按 `AI_BASE_URL` 的官方地址自动识别，其余地址按 DeepSeek 处理：
 
@@ -114,11 +106,9 @@ Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DO
 - `AI_PROVIDER`、`AI_MODEL`：见上表
 - `AI_REASONING_EFFORT`：可选，推理强度，如 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。各渠道默认 `low`（Anthropic 没有 `none`、`minimal`，按 `low` 处理；Gemini 映射到对应的 `thinkingLevel`）；DeepSeek 默认关闭思考，填写后开启
 
-端点不支持某个可选参数时（如 `max_tokens`、`thinking`、`temperature`、结构化输出、服务端兜底、`thinkingLevel`），会根据 400 错误里提到的参数自动改写或去掉后重试；某一批超时或输出被截断时，前端会把这一批拆成两半重新分析。审阅结果下方会显示实际使用的渠道和模型。
+端点不支持某个可选参数时（如 `max_tokens`、`thinking`、`temperature`、结构化输出、服务端兜底、`thinkingLevel`），会根据 400 错误里提到的参数自动改写或去掉后重试。
 
-发给 AI 的内容只有条目的名称、链接、描述、标签、备注，以及 Star 的语言和 topics；「AI 分析」备注时还会带上该仓库 README 的开头部分。归类每批最多 40 项，规划新分组一次最多 500 项，这两个接口只返回建议，不直接写数据库。Star 的 topics 来自同步，执行 `003_star_topics.sql` 后重新同步一次即可补齐。
-
-同一套 AI 配置也用于 Star 的中文备注（见第 3 节）；没有配置 AI 时，同步照常进行，只是不翻译。
+发给 AI 的内容只有 Star 的名称、简介、语言和 topics；「AI 分析」备注时还会带上该仓库 README 的开头部分。Star 的 topics 来自同步，执行 `003_star_topics.sql` 后重新同步一次即可补齐。
 
 ## 5. 接入 MCP，让 AI 分析和整理收藏（可选）
 
@@ -199,13 +189,10 @@ npm run lint
 npm run typecheck
 npm run build
 npm test
-npm run test:ai
 npm run test:mcp
 ```
 
 `npm run test:mcp` 不启动服务，直接调用 MCP 路由，用模拟的数据库和 GitHub 接口跑一遍访客和管理员的工具列表、令牌校验和全部写入工具。
-
-`npm run test:ai` 会用模拟的数据库、AI 接口和登录会话启动独立的开发服务，在浏览器里跑完整的 AI 整理流程；设置 `SMOKE_PROVIDER` 为 `openai`、`anthropic` 或 `gemini` 可按对应渠道再跑一遍。需要本机安装 Chrome 和 Playwright（可用 `PLAYWRIGHT_MODULE` 指定 playwright-core 路径）。
 
 ## 说明
 

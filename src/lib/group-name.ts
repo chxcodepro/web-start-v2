@@ -1,7 +1,4 @@
-// 分组名的规范化和比较，服务端（AI 提示词、结果校验）和浏览器（新分组确认）共用，不依赖其他模块
-
-// AI 整理时「这次准备新建的分组」还没有数据库 id，用这个前缀加分组名临时表示
-export const NEW_GROUP_PREFIX = "new:";
+// 分组名的规范化和比较，MCP 写入工具按名称找分组时使用，不依赖其他模块
 
 // 去掉引号书名号、合并空白、限制长度，用作显示和保存的名称
 export function normalizeGroupName(value: string) {

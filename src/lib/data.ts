@@ -54,12 +54,6 @@ export async function getGithubGroups(includePrivate = false) {
   return loadStars(includePrivate);
 }
 
-// AI 整理要用最新数据：刚建的分组、刚移动的条目都要反映到下一轮归类，所以绕过数据缓存
-export async function getFreshCollection(kind: "bookmark" | "github"): Promise<BookmarkGroup[] | GithubGroup[]> {
-  if (!hasDatabaseConfig()) return kind === "bookmark" ? demoBookmarkGroups : demoGithubGroups;
-  return kind === "bookmark" ? queryBookmarks(true) : queryStars(true);
-}
-
 export type CollectionResult<T> = { status: "ready"; groups: T[] } | { status: "unavailable" };
 
 async function settleCollection<T>(source: string, load: () => Promise<T[]>): Promise<CollectionResult<T>> {

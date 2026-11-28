@@ -88,3 +88,11 @@ test("repo and url keys normalize what AI clients tend to pass", () => {
   assert.equal(urlKey("https://www.Example.com/docs/"), urlKey("http://example.com/docs"));
   assert.notEqual(urlKey("https://example.com/a"), urlKey("https://example.com/b"));
 });
+
+test("group names are normalized so the MCP tools match them loosely", async () => {
+  const { groupNameKey, normalizeGroupName } = await import("../src/lib/group-name.ts");
+  assert.equal(normalizeGroupName("  “AI   工具” "), "AI 工具");
+  assert.equal(groupNameKey("  “AI   工具” "), "ai工具");
+  assert.equal(groupNameKey("「AI 工具」"), groupNameKey("ai工具"));
+  assert.notEqual(groupNameKey("AI 工具"), groupNameKey("AI 应用"));
+});

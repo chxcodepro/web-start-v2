@@ -1,6 +1,6 @@
 # Agent Note: AI 整理书签与 GitHub Star
 
-Status: implemented
+Status: removed（2026-11-28）
 
 ## Problem
 
@@ -77,3 +77,10 @@ Status: implemented
 - 参数自动适配依赖端点在 400 错误里写明参数名；只返回笼统错误的端点不会自动适配，需要手动设置 `AI_PROVIDER`。
 - 各渠道的默认模型写在 `src/lib/ai.ts` 的渠道预设里，模型更新换代后需要同步修改，或者用 `AI_MODEL` 覆盖。Anthropic 默认的 `claude-opus-5-5` 单价明显高于其他渠道的默认模型，在意费用时可以改用 `claude-haiku-5-5`。
 - 新增依赖 `@anthropic-ai/sdk`（只在服务端使用）。SDK 1.x 用 `Authorization: Bearer` 传密钥；只认 `x-api-key` 的 Anthropic 格式中转会认证失败。
+
+
+## 2026-11-28 移除
+
+用户觉得 AI 整理不好用，整个功能删掉：管理工具条的「AI 整理」按钮和对话框、`/api/manage/ai-classify`、`/api/manage/ai-plan`、`ai-classify.ts`、`ai-plan.ts`、整理后的撤销逻辑（`board-model.ts` 里的批量移动 / 撤销函数）、相关样式、单元测试和 `npm run test:ai` 浏览器冒烟测试。整理分组改用 MCP：AI 客户端用 `list_stars` / `list_bookmarks` 读数据，用 `move_items`、`update_star` 等写入工具调整分组（见 2026-11-28-mcp-server.md）。
+
+保留：`src/lib/ai*.ts` 的 AI 请求层（多渠道、参数自动降级），Star 中文备注翻译和「AI 分析」还在用；`group-name.ts` 的分组名规范化给 MCP 写入工具用。

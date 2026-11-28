@@ -11,7 +11,7 @@ function buildBody(config: AiConfig, messages: AiMessage[], options: AiRequestOp
       body.thinking = { type: "enabled" };
       body.reasoning_effort = effort;
     } else {
-      // 归类用不上思维链：默认关闭思考模式，更快也更省，关闭后 temperature 才生效
+      // 翻译和写备注用不上思维链：默认关闭思考模式，更快也更省，关闭后 temperature 才生效
       body.thinking = { type: "disabled" };
       body.temperature = 0.2;
     }

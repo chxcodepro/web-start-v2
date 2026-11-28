@@ -3,22 +3,19 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, Check, CheckSquare, ChevronDown, ClipboardPaste, Clock3, Download, Edit3, FileArchive, FolderInput,
-  Github, GripVertical, LoaderCircle, MoreHorizontal, Plus, Search, Settings2, Sparkles, Square, Trash2, Undo2, X
+  Github, GripVertical, LoaderCircle, MoreHorizontal, Plus, Search, Settings2, Square, Trash2, X
 } from "lucide-react";
-import { AiOrganizeDialog, type AiApplyResult } from "@/components/ai-organize-dialog";
 import { BookmarkFavicon } from "@/components/bookmark-favicon";
 import { GroupSidebar } from "@/components/group-sidebar";
 import { ManageDialog } from "@/components/manage-dialog";
 import { StarNoteField } from "@/components/star-note-field";
 import { SyncStarsButton } from "@/components/sync-stars-button";
-import { applyItemMoves, insertGroups, moveRequests, revertItemMoves, sourceOrders, type BoardGroup, type BoardItem, type BoardKind, type ItemMove } from "@/lib/board-model";
+import type { BoardGroup, BoardItem, BoardKind } from "@/lib/board-model";
 import { captureScrollAnchor, restoreScrollAnchor, type ScrollAnchor } from "@/lib/scroll-anchor";
 import type { BookmarkGroup, GithubGroup } from "@/lib/types";
 
 type SourceGroups = BookmarkGroup[] | GithubGroup[];
 type StarSortMode = "manual" | "updated-desc" | "updated-asc";
-// AI 整理后的撤销记录；只在对应提示仍显示时可用
-type UndoRecord = { message: string; moves: ItemMove[]; orders: Record<string, string[]>; createdGroupIds: string[] };
 
 type GithubDownloadFile = {
   id: string;
@@ -51,7 +48,6 @@ type DialogState =
   | { type: "move" }
   | { type: "details"; itemId: string }
   | { type: "download"; itemId: string }
-  | { type: "ai" }
   | null;
 
 const STAR_PAGE_SIZE = 40;
@@ -209,7 +205,6 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
   const [draggedGroup, setDraggedGroup] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [undo, setUndo] = useState<UndoRecord | null>(null);
   const cardNodes = useRef(new Map<string, HTMLElement>());
   const boardRef = useRef<HTMLDivElement>(null);
   const scrollAnchor = useRef<ScrollAnchor | null>(null);
@@ -224,16 +219,13 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
   }, [managing]);
 
   const closeDialog = useCallback(() => { metadataRequest.current += 1; downloadRequest.current += 1; setDialog(null); setMessage(""); setBookmarkLookup(false); setDownloadLoading(false); }, []);
-  // AI 整理关闭时保留提示，应用后的「已整理 N 项」和撤销按钮要在对话框关掉后显示
-  const closeAiDialog = useCallback(() => setDialog(null), []);
 
-  // 右下角提示自动收起；对话框打开时由对话框自己展示消息。带撤销按钮的提示多停留一会
+  // 右下角提示自动收起；对话框打开时由对话框自己展示消息
   useEffect(() => {
     if (!message || dialog) return;
-    const delay = undo?.message === message ? 9000 : isErrorMessage(message) ? 6000 : 2600;
-    const timer = window.setTimeout(() => { setMessage(""); setUndo(null); }, delay);
+    const timer = window.setTimeout(() => setMessage(""), isErrorMessage(message) ? 6000 : 2600);
     return () => window.clearTimeout(timer);
-  }, [message, dialog, undo]);
+  }, [message, dialog]);
 
   const visibleGroups = useMemo(() => {
     const term = deferredQuery.trim().toLowerCase();
@@ -589,7 +581,7 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
     const href = String(data.get("url") ?? item.href).trim();
     const description = String(data.get("description") ?? "").trim();
     const note = String(data.get("note") ?? "").trim();
-    // 标签不再在界面上编辑，保存时保留原有标签（搜索和 AI 整理仍会用到）
+    // 标签不再在界面上编辑，保存时保留原有标签（搜索和 MCP 仍会用到）
     const nextTags = item.tags;
     const isPublic = data.get("isPublic") === "on";
     try {
@@ -629,58 +621,12 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
     finally { setBusy(false); }
   }
 
-  // 应用后对话框留着显示整理结果；右下角提示（带撤销）等对话框关掉后再出现
-  function handleAiApplied(result: AiApplyResult) {
-    const withCreated = insertGroups(groups, result.created);
-    const orders = sourceOrders(withCreated, result.moves);
-    setGroupsWithMotion(applyItemMoves(withCreated, result.moves));
-    setSelected(new Set());
-    const text = result.error
-      ? `${result.moves.length ? `已整理 ${result.moves.length} 项，其余` : "AI 整理"}保存失败：${result.error}`
-      : `已整理 ${result.moves.length} 项`;
-    setMessage(text);
-    setUndo(result.moves.length || result.created.length ? { message: text, moves: result.moves, orders, createdGroupIds: result.created.map((group) => group.id) } : null);
-  }
-
-  async function undoAiOrganize() {
-    const record = undo;
-    if (!record || busy) return;
-    setUndo(null);
-    setBusy(true);
-    setMessage("正在撤销…");
-    const reverted: ItemMove[] = [];
-    let failure = "";
-    try {
-      const back = record.moves.map((move) => ({ itemId: move.itemId, from: move.to, to: move.from }));
-      for (const request of moveRequests(kind, revertItemMoves(groups, record.moves, record.orders), back)) {
-        await api("POST", request.body, "/api/manage/reorder");
-        reverted.push(...record.moves.filter((move) => move.from === request.target));
-      }
-    } catch (error) { failure = error instanceof Error ? error.message : "撤销失败"; }
-    let next = revertItemMoves(groups, reverted, record.orders);
-    // 条目全部放回后，删掉这次 AI 新建、已经变空的分组；用户原有的分组不动
-    for (const id of failure ? [] : record.createdGroupIds) {
-      if (next.find((group) => group.id === id)?.items.length) continue;
-      try {
-        await api("DELETE", { entity: "group", id, kind });
-        next = next.filter((group) => group.id !== id);
-      } catch {}
-    }
-    setGroupsWithMotion(next);
-    setMessage(failure ? `撤销失败：${failure}` : "已撤销");
-    setBusy(false);
-    // 从整理结果页撤销时，撤销完成后关掉对话框，由右下角提示告知结果
-    setDialog((current) => current?.type === "ai" ? null : current);
-  }
-
   const detailsItem = dialog?.type === "details" ? findItem(dialog.itemId) : null;
   const downloadItem = dialog?.type === "download" ? findItem(dialog.itemId) : null;
   const downloadVersion = downloadCatalog?.versions.find((version) => version.id === downloadVersionId) ?? downloadCatalog?.versions[0] ?? null;
   const downloadFile = downloadVersion?.files.find((file) => file.id === downloadFileId) ?? downloadVersion?.files[0] ?? null;
   const allVisibleIds = visibleGroups.flatMap((group) => group.items.map((item) => item.id));
   const allVisibleSelected = allVisibleIds.length > 0 && allVisibleIds.every((id) => selected.has(id));
-  const hasItems = groups.some((group) => group.items.length > 0);
-  const undoVisible = Boolean(undo && undo.message === message && !dialog);
 
   return <>
     {kind === "github" && <section className="star-toolbar" aria-label="GitHub Star 工具栏">
@@ -696,11 +642,9 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
         <button type="button" className="manage-action" onClick={() => setDialog({ type: "add-group" })}><Plus size={19} aria-hidden="true" /><span className="manage-action-label">新建分组</span></button>
         <button type="button" className="manage-action" onClick={() => setSelected(allVisibleSelected ? new Set() : new Set(allVisibleIds))}>{allVisibleSelected ? <CheckSquare size={18} aria-hidden="true" /> : <Square size={18} aria-hidden="true" />}<span className="manage-action-label">{allVisibleSelected ? "取消全选" : "全选"}</span></button>
         <button type="button" className="manage-action" disabled={!selected.size} onClick={() => setDialog({ type: "move" })}><FolderInput size={18} aria-hidden="true" /><span className="manage-action-label">{selected.size ? `移动 ${selected.size} 项` : "移动（请先勾选）"}</span>{selected.size > 0 && <span className="manage-action-badge" aria-hidden="true">{selected.size > 99 ? "99+" : selected.size}</span>}</button>
-        <button type="button" className="manage-action manage-ai-button" disabled={!hasItems || busy} onClick={() => { setMessage(""); setDialog({ type: "ai" }); }}><Sparkles size={18} aria-hidden="true" /><span className="manage-action-label">AI 整理</span></button>
       </div>}
-      <div className={`manage-toast ${message && !dialog ? "visible" : ""} ${isErrorMessage(message) ? "error" : ""} ${undoVisible ? "has-action" : ""}`} role="status">
+      <div className={`manage-toast ${message && !dialog ? "visible" : ""} ${isErrorMessage(message) ? "error" : ""}`} role="status">
         <span className="manage-toast-text">{dialog ? "" : message}</span>
-        {undoVisible && <button type="button" className="manage-toast-action" disabled={busy} onClick={() => void undoAiOrganize()}><Undo2 size={14} aria-hidden="true" />撤销</button>}
       </div>
     </>}
 
@@ -824,7 +768,6 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
       </form>
     </ManageDialog>}
 
-    {dialog?.type === "ai" && <AiOrganizeDialog kind={kind} groups={groups} selectedIds={selected} onClose={closeAiDialog} onApplied={handleAiApplied} onUndo={() => void undoAiOrganize()} />}
 
     {downloadItem && <ManageDialog
       open

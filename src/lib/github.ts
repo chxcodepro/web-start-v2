@@ -71,7 +71,7 @@ export async function syncGithubStars() {
       // metadata update time, which can change without repository code changing.
       synced_at: repo.pushed_at ?? repo.updated_at
     }));
-    // topics 是给仓库分组最有用的信号，AI 整理会用到
+    // topics 是给仓库分组最有用的信号，MCP 和 Star 备注会用到
     const rows = baseRows.map((row, index) => ({ ...row, topics: (all[index].repo.topics ?? []).slice(0, 20) }));
     let { error } = await db.from("github_stars").upsert(rows, { onConflict: "github_repo_id", ignoreDuplicates: false });
     if (error && isMissingTopicsColumn(error)) {
