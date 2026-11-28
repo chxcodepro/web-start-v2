@@ -195,9 +195,9 @@ export async function starRepo(input: StarInput) {
   }
   refresh("github");
 
-  // 没给备注时，和同步一样把英文简介翻译成中文备注；AI 没配置或失败都不影响结果
+  // 没给备注时，和同步一样补备注：英文简介翻译，没有简介的读 README 生成；AI 没配置或失败都不影响结果
   let note: string | null = input.note?.trim() || existing?.note || null;
-  if (!note && repo.description) {
+  if (!note) {
     const result = await translateStarNotes({ budgetMs: 20_000 }).catch(() => null);
     if (result?.translated) {
       refresh("github");

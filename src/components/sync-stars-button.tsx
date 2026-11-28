@@ -15,7 +15,7 @@ export function SyncStarsButton({ compact = false }: { compact?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
 
-  // 同步后把还没有中文备注的项目翻译成中文；AI 没配置时安静跳过
+  // 同步后补全还没有备注的项目：英文简介翻译成中文，没有简介的读 README 生成；AI 没配置时安静跳过
   async function translateNotes(summary: string) {
     let translated = 0;
     for (let round = 0; round < MAX_NOTE_ROUNDS; round += 1) {
@@ -24,7 +24,7 @@ export function SyncStarsButton({ compact = false }: { compact?: boolean }) {
       if (!response?.ok || !result || result.skipped) break;
       translated += result.translated ?? 0;
       if (!result.pending || !result.translated) break;
-      setStatus(`${summary}，正在翻译备注，还剩 ${result.pending} 个`);
+      setStatus(`${summary}，正在补备注，还剩 ${result.pending} 个`);
     }
     return translated;
   }
@@ -40,7 +40,7 @@ export function SyncStarsButton({ compact = false }: { compact?: boolean }) {
       setStatus(summary);
       window.setTimeout(() => router.refresh(), 900);
       const translated = await translateNotes(summary);
-      setStatus(translated ? `${summary}，翻译了 ${translated} 条备注` : summary);
+      setStatus(translated ? `${summary}，补了 ${translated} 条备注` : summary);
       if (translated) window.setTimeout(() => router.refresh(), 900);
     } catch (error) {
       setFailed(true);

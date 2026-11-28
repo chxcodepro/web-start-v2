@@ -3,9 +3,10 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, Bot, Check, CheckSquare, ChevronDown, ClipboardPaste, Clock3, Download, Edit3, FileArchive, FolderInput,
-  Github, GripVertical, LoaderCircle, MoreHorizontal, Plus, Search, Settings2, Square, Trash2, X
+  Github, GripVertical, LoaderCircle, MoreHorizontal, Plus, Search, Settings2, Sparkles, Square, Trash2, X
 } from "lucide-react";
 import { AiChannelDialog } from "@/components/ai-channel-dialog";
+import { AiNotesDialog } from "@/components/ai-notes-dialog";
 import { BookmarkFavicon } from "@/components/bookmark-favicon";
 import { GroupSidebar } from "@/components/group-sidebar";
 import { ManageDialog } from "@/components/manage-dialog";
@@ -50,6 +51,7 @@ type DialogState =
   | { type: "details"; itemId: string }
   | { type: "download"; itemId: string }
   | { type: "ai-channels" }
+  | { type: "ai-notes" }
   | null;
 
 const STAR_PAGE_SIZE = 40;
@@ -623,6 +625,11 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
     finally { setBusy(false); }
   }
 
+  // 「AI 备注」写进去的备注直接更新到页面，不用刷新
+  function applyNotes(notes: Record<string, string>) {
+    setGroups((current) => current.map((group) => ({ ...group, items: group.items.map((item) => notes[item.id] ? { ...item, note: notes[item.id] } : item) })));
+  }
+
   const detailsItem = dialog?.type === "details" ? findItem(dialog.itemId) : null;
   const downloadItem = dialog?.type === "download" ? findItem(dialog.itemId) : null;
   const downloadVersion = downloadCatalog?.versions.find((version) => version.id === downloadVersionId) ?? downloadCatalog?.versions[0] ?? null;
@@ -644,6 +651,7 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
         <button type="button" className="manage-action" onClick={() => setDialog({ type: "add-group" })}><Plus size={19} aria-hidden="true" /><span className="manage-action-label">新建分组</span></button>
         <button type="button" className="manage-action" onClick={() => setSelected(allVisibleSelected ? new Set() : new Set(allVisibleIds))}>{allVisibleSelected ? <CheckSquare size={18} aria-hidden="true" /> : <Square size={18} aria-hidden="true" />}<span className="manage-action-label">{allVisibleSelected ? "取消全选" : "全选"}</span></button>
         <button type="button" className="manage-action" disabled={!selected.size} onClick={() => setDialog({ type: "move" })}><FolderInput size={18} aria-hidden="true" /><span className="manage-action-label">{selected.size ? `移动 ${selected.size} 项` : "移动（请先勾选）"}</span>{selected.size > 0 && <span className="manage-action-badge" aria-hidden="true">{selected.size > 99 ? "99+" : selected.size}</span>}</button>
+        {kind === "github" && <button type="button" className="manage-action" onClick={() => setDialog({ type: "ai-notes" })}><Sparkles size={18} aria-hidden="true" /><span className="manage-action-label">{selected.size ? `AI 备注（${selected.size} 项）` : "AI 备注"}</span></button>}
         <button type="button" className="manage-action" onClick={() => setDialog({ type: "ai-channels" })}><Bot size={18} aria-hidden="true" /><span className="manage-action-label">AI 渠道</span></button>
       </div>}
       <div className={`manage-toast ${message && !dialog ? "visible" : ""} ${isErrorMessage(message) ? "error" : ""}`} role="status">
@@ -790,5 +798,6 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
       </div>
     </ManageDialog>}
     {dialog?.type === "ai-channels" && <AiChannelDialog onClose={closeDialog} />}
+    {dialog?.type === "ai-notes" && <AiNotesDialog selected={groups.flatMap((group) => group.items).filter((item) => selected.has(item.id)).map((item) => ({ id: item.id, title: item.canonicalTitle ?? item.title }))} onNotes={applyNotes} onClose={closeDialog} />}
   </>;
 }

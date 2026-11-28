@@ -54,3 +54,11 @@ test("analyze prompt uses a cleaned README excerpt and returns a cleaned note", 
   assert.throws(() => parseAnalyzeResult({ note: "" }), /没有给出备注/);
   assert.equal(cleanNote("x".repeat(100)).length, 80);
 });
+
+test("stars without a description or note get a README-based note", async () => {
+  const { needsReadmeNote } = await import("../src/lib/star-notes.ts");
+  assert.equal(needsReadmeNote({ description: null, note: null }), true);
+  assert.equal(needsReadmeNote({ description: "  ", note: "" }), true);
+  assert.equal(needsReadmeNote({ description: null, note: "我写的" }), false);
+  assert.equal(needsReadmeNote({ description: "A tool", note: null }), false);
+});

@@ -116,7 +116,7 @@ function registerWriteTools(server: McpServer) {
 
   server.registerTool("star_repo", {
     title: "Star 仓库并收藏",
-    description: `在 GitHub 上 Star 一个仓库，同时加入收藏，可以指定分组、显示名称、备注和是否公开。已经 Star 过的会更新信息，传了 group 就移过去。没给备注时会尝试把英文简介翻译成中文备注。${groupNote}；不传 group 时新仓库进「未分组」。`,
+    description: `在 GitHub 上 Star 一个仓库，同时加入收藏，可以指定分组、显示名称、备注和是否公开。已经 Star 过的会更新信息，传了 group 就移过去。没给备注时会自动生成中文备注（英文简介翻译，没有简介的读 README）。${groupNote}；不传 group 时新仓库进「未分组」。`,
     inputSchema: z.object({
       repo: z.string().min(3).max(300).describe("owner/repo 或 GitHub 链接"),
       group: z.string().max(40).optional().describe("目标分组名，「未分组」表示不分组"),

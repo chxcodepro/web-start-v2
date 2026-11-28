@@ -41,6 +41,11 @@ export function needsChineseNote(star: Pick<NoteSource, "description" | "note">)
   return !note || note === description;
 }
 
+// 没有 GitHub 简介、也没写过备注的，自动读 README 生成一条（用「AI 分析」同一套提示词）
+export function needsReadmeNote(star: Pick<NoteSource, "description" | "note">) {
+  return !star.description?.trim() && !star.note?.trim();
+}
+
 // 去掉模型偶尔加上的引号和多余空白，并限制长度
 export function cleanNote(value: string) {
   return clip(value.replace(/^["“”「」'‘’\s]+|["“”「」'‘’\s]+$/g, ""), NOTE_MAX_LENGTH);
