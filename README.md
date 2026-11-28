@@ -16,6 +16,7 @@
 - GitHub Release 版本与文件选择、代理加速下载；访客可下载公开 Star，无 Release 时下载默认分支源码
 - 无确认直接取消 Star，失败自动回滚，成功后可撤销
 - AI 整理：可以只用现有分组，也可以先让 AI 提议新分组、确认后再归类；审阅和整理结果里都带上项目简介，应用后可撤销
+- MCP 接口（`/api/mcp`）：AI 客户端可以只读访问书签和 Star 做分析，带令牌可读未公开内容
 - Supabase 仅由服务端访问；公开页面使用 Next.js 缓存
 - 未配置外部服务时自动使用演示数据，仍可构建和预览
 
@@ -119,7 +120,47 @@ Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DO
 
 同一套 AI 配置也用于 Star 的中文备注（见第 3 节）；没有配置 AI 时，同步照常进行，只是不翻译。
 
-## 5. 部署到 Vercel
+## 5. 接入 MCP，让 AI 分析收藏（可选）
+
+站点在 `/api/mcp` 提供一个只读的 MCP 服务（Streamable HTTP），Claude、Cursor 等 AI 客户端连上后可以直接读取书签和 GitHub Star 来做分析，比如「我收藏的 AI 项目大致分几类」「找出语言是 Rust 的 Star」「哪些 Star 还没有备注」。
+
+工具：
+
+| 工具 | 作用 |
+| --- | --- |
+| `collection_overview` | 整体概况：各分组和数量、书签常见域名和标签、Star 语言分布、热门 topics、没有备注的数量、最近收藏 |
+| `list_bookmarks` | 按分组筛选、关键词搜索书签，分页 |
+| `list_stars` | 按分组、语言、topic 筛选，关键词搜索，按页面顺序、收藏时间、Star 数或更新时间排序，分页 |
+| `get_star_details` | 某个已收藏仓库的完整信息，默认附 README 开头（最多约 6000 字） |
+
+权限：
+
+- 不带令牌：和访客一样，只能读到公开的分组和条目。
+- 带 `Authorization: Bearer <MCP_TOKEN>`：能读到全部内容，结果里会带 `isPublic` 标出是否公开。令牌不对时直接返回 401。
+- 所有工具都只读，不会改数据库；`get_star_details` 只能查已经收藏的仓库，不能拿来代理任意 GitHub 请求。
+
+配置：在 Vercel 环境变量里加 `MCP_TOKEN`（可用 `openssl rand -hex 32` 生成），重新部署。
+
+客户端连接示例（Claude Code）：
+
+```bash
+claude mcp add --transport http start-web https://start.chxpro.com/api/mcp --header "Authorization: Bearer <YOUR_MCP_TOKEN>"
+```
+
+只支持 stdio 的客户端可以用 `mcp-remote` 转一层：
+
+```json
+{
+  "mcpServers": {
+    "start-web": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://start.chxpro.com/api/mcp", "--header", "Authorization: Bearer <YOUR_MCP_TOKEN>"]
+    }
+  }
+}
+```
+
+## 6. 部署到 Vercel
 
 1. 将项目推送到 GitHub，再导入 Vercel。
 2. 在 Vercel 配置 `.env.example` 中的全部环境变量。
