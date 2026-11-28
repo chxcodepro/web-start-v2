@@ -2,9 +2,10 @@
 
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
-  ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, Check, CheckSquare, ChevronDown, ClipboardPaste, Clock3, Download, Edit3, FileArchive, FolderInput,
+  ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, Bot, Check, CheckSquare, ChevronDown, ClipboardPaste, Clock3, Download, Edit3, FileArchive, FolderInput,
   Github, GripVertical, LoaderCircle, MoreHorizontal, Plus, Search, Settings2, Square, Trash2, X
 } from "lucide-react";
+import { AiChannelDialog } from "@/components/ai-channel-dialog";
 import { BookmarkFavicon } from "@/components/bookmark-favicon";
 import { GroupSidebar } from "@/components/group-sidebar";
 import { ManageDialog } from "@/components/manage-dialog";
@@ -48,6 +49,7 @@ type DialogState =
   | { type: "move" }
   | { type: "details"; itemId: string }
   | { type: "download"; itemId: string }
+  | { type: "ai-channels" }
   | null;
 
 const STAR_PAGE_SIZE = 40;
@@ -642,6 +644,7 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
         <button type="button" className="manage-action" onClick={() => setDialog({ type: "add-group" })}><Plus size={19} aria-hidden="true" /><span className="manage-action-label">新建分组</span></button>
         <button type="button" className="manage-action" onClick={() => setSelected(allVisibleSelected ? new Set() : new Set(allVisibleIds))}>{allVisibleSelected ? <CheckSquare size={18} aria-hidden="true" /> : <Square size={18} aria-hidden="true" />}<span className="manage-action-label">{allVisibleSelected ? "取消全选" : "全选"}</span></button>
         <button type="button" className="manage-action" disabled={!selected.size} onClick={() => setDialog({ type: "move" })}><FolderInput size={18} aria-hidden="true" /><span className="manage-action-label">{selected.size ? `移动 ${selected.size} 项` : "移动（请先勾选）"}</span>{selected.size > 0 && <span className="manage-action-badge" aria-hidden="true">{selected.size > 99 ? "99+" : selected.size}</span>}</button>
+        <button type="button" className="manage-action" onClick={() => setDialog({ type: "ai-channels" })}><Bot size={18} aria-hidden="true" /><span className="manage-action-label">AI 渠道</span></button>
       </div>}
       <div className={`manage-toast ${message && !dialog ? "visible" : ""} ${isErrorMessage(message) ? "error" : ""}`} role="status">
         <span className="manage-toast-text">{dialog ? "" : message}</span>
@@ -786,5 +789,6 @@ export function CollectionBoard({ kind, groups: sourceGroups, canManage }: {
         </>}
       </div>
     </ManageDialog>}
+    {dialog?.type === "ai-channels" && <AiChannelDialog onClose={closeDialog} />}
   </>;
 }

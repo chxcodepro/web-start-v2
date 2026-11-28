@@ -2,22 +2,9 @@
 // 覆盖访客 / 管理员的工具列表、令牌校验，以及每个写入工具的主要路径
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { registerHooks } from "node:module";
+import { DATABASE_HOST, createMockDatabase, setupHooks } from "./smoke-support.mjs";
 
-const source = new URL("../src/", import.meta.url);
-// next/cache 在路由之外没有请求上下文，换成直通的桩；其余 next 子模块补上 .js 扩展名
-const cacheStub = `data:text/javascript,${encodeURIComponent("export const revalidated = globalThis.__revalidated ??= []; export function revalidateTag(tag) { revalidated.push(tag); } export function unstable_cache(fn) { return fn; }")}`;
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith("@/")) return nextResolve(new URL(`${specifier.slice(2)}.ts`, source).href, context);
-    if (specifier === "next/cache") return { url: cacheStub, shortCircuit: true };
-    if (specifier === "next/navigation" || specifier === "next/server") return nextResolve(`${specifier}.js`, context);
-    return nextResolve(specifier, context);
-  }
-});
-
-process.env.SUPABASE_URL = "https://db.smoke.test";
-process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_smoke";
+setupHooks();
 process.env.GITHUB_TOKEN = "github_smoke";
 process.env.MCP_TOKEN = "mcp-smoke-token";
 for (const key of ["AI_BASE_URL", "AI_API_KEY", "AI_PROVIDER", "AI_MODEL"]) delete process.env[key];
@@ -38,72 +25,7 @@ tables.github_stars.push({ id: randomUUID(), github_repo_id: 1, group_id: null, 
 const githubStarred = new Set(["acme/old-tool"]);
 const githubRepos = { "acme/new-agent": { id: 42, full_name: "acme/new-agent", html_url: "https://github.com/acme/new-agent", description: "An agent framework", language: "TypeScript", topics: ["agent", "llm"], stargazers_count: 1200, updated_at: "2026-11-01T00:00:00Z", pushed_at: "2026-11-20T00:00:00Z", owner: { avatar_url: null } } };
 
-function parseValue(raw) {
-  if (raw === "null") return null;
-  if (raw === "true") return true;
-  if (raw === "false") return false;
-  return raw.replace(/^"(.*)"$/, "$1");
-}
-
-function filterRows(rows, params) {
-  return rows.filter((row) => {
-    for (const [column, expression] of params) {
-      if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(column)) continue;
-      const [op, ...rest] = expression.split(".");
-      const raw = rest.join(".");
-      if (op === "eq" && String(row[column]) !== String(parseValue(raw))) return false;
-      if (op === "is" && row[column] !== parseValue(raw)) return false;
-      if (op === "in" && !raw.replace(/^\(|\)$/g, "").split(",").map(parseValue).map(String).includes(String(row[column]))) return false;
-    }
-    return true;
-  });
-}
-
-function project(row, select) {
-  if (!select || select === "*") return { ...row };
-  return Object.fromEntries(select.split(",").map((column) => [column.trim(), row[column.trim()] ?? null]));
-}
-
-function reply(rows, request, select, status = 200) {
-  const headers = new Headers({ "content-type": "application/json", "content-range": `0-${Math.max(rows.length - 1, 0)}/${rows.length}` });
-  const accept = request.headers.get("accept") ?? "";
-  const data = rows.map((row) => project(row, select));
-  if (accept.includes("vnd.pgrst.object")) {
-    if (data.length !== 1) return new Response(JSON.stringify({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `${data.length} rows`, hint: null }), { status: 406, headers });
-    return new Response(JSON.stringify(data[0]), { status, headers });
-  }
-  return new Response(JSON.stringify(data), { status, headers });
-}
-
-async function database(request, url) {
-  const table = url.pathname.replace("/rest/v1/", "");
-  const rows = tables[table];
-  if (!rows) return new Response(JSON.stringify({ message: "no table" }), { status: 404 });
-  const params = [...url.searchParams.entries()];
-  const select = url.searchParams.get("select");
-  const matched = filterRows(rows, params);
-  if (request.method === "HEAD") return new Response(null, { status: 200, headers: { "content-range": `*/${matched.length}` } });
-  if (request.method === "GET") {
-    const order = url.searchParams.get("order");
-    const sorted = order ? [...matched].sort((a, b) => a[order.split(".")[0]] - b[order.split(".")[0]]) : matched;
-    return reply(sorted, request, select);
-  }
-  const body = request.method === "DELETE" ? null : JSON.parse(await request.text());
-  if (request.method === "POST") {
-    const created = (Array.isArray(body) ? body : [body]).map((values) => ({ id: randomUUID(), tags: [], sort_order: 0, is_public: true, note: null, display_name: null, ...values }));
-    rows.push(...created);
-    return reply(created, request, select, 201);
-  }
-  if (request.method === "PATCH") {
-    for (const row of matched) Object.assign(row, body);
-    return reply(matched, request, select);
-  }
-  if (request.method === "DELETE") {
-    tables[table] = rows.filter((row) => !matched.includes(row));
-    return reply(matched, request, select);
-  }
-  return new Response("unsupported", { status: 405 });
-}
+const database = createMockDatabase(tables);
 
 function github(request, url) {
   const starred = url.pathname.match(/^\/user\/starred\/(.+)$/);
@@ -123,7 +45,7 @@ function github(request, url) {
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
-  if (url.hostname === "db.smoke.test") return database(request, url);
+  if (url.hostname === DATABASE_HOST) return database(request, url);
   if (url.hostname === "api.github.com") return github(request, url);
   // 网站标题抓取：其他网址一律当成拿不到
   return new Response("", { status: 503 });
@@ -214,8 +136,21 @@ assert.match((await tool("create_group", { kind: "bookmark", name: "工具" })).
 assert.equal((await tool("rename_group", { kind: "bookmark", group: "工具", newName: "常用工具" })).data.renamed.to, "常用工具");
 assert.match((await tool("rename_group", { kind: "github", group: "未分组", newName: "x" })).text, /不能改名/);
 
+// 分组排序：列出的排到最前，找不到时整体不改，「未分组」不参与
+const bookmarkOrder = () => tables.groups.filter((group) => group.kind === "bookmark").sort((a, b) => a.sort_order - b.sort_order).map((group) => group.name);
+const before = bookmarkOrder();
+const reordered = await tool("reorder_groups", { kind: "bookmark", order: ["常用工具", "文档"] });
+assert.equal(reordered.isError, false, reordered.text);
+assert.deepEqual(bookmarkOrder(), ["常用工具", "文档", ...before.filter((name) => name !== "常用工具" && name !== "文档")]);
+assert.deepEqual(reordered.data.order, bookmarkOrder());
+assert.deepEqual((await tool("reorder_groups", { kind: "bookmark", order: ["开发"], placement: "end" })).data.order.at(-1), "开发");
+const snapshot = bookmarkOrder();
+assert.match((await tool("reorder_groups", { kind: "bookmark", order: ["文档", "不存在"] })).text, /没有找到这些分组/);
+assert.deepEqual(bookmarkOrder(), snapshot, "有找不到的分组时不改顺序");
+assert.match((await tool("reorder_groups", { kind: "github", order: ["未分组"] })).text, /固定在最后/);
+
 // 读取工具看到的是写入后的数据
 const listed = await tool("list_stars", { group: "AI 工具" });
 assert.deepEqual(listed.data.items.map((item) => item.repo), ["acme/new-agent"]);
 
-console.log("MCP 冒烟测试通过：访客 / 管理员工具列表、令牌校验和 9 个写入工具");
+console.log("MCP 冒烟测试通过：访客 / 管理员工具列表、令牌校验和 10 个写入工具");

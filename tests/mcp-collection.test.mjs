@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REPO_PATTERN, buildOverview, filterBookmarks, filterStars, findStar, matchGroup, paginate, repoKey, toBookmarkViews, toStarViews, urlKey } from "../src/lib/mcp-collection.ts";
+import "./register-alias.mjs";
+const { REPO_PATTERN, buildOverview, filterBookmarks, filterStars, findStar, matchGroup, paginate, reorderGroups, repoKey, toBookmarkViews, toStarViews, urlKey } = await import("../src/lib/mcp-collection.ts");
 
 const star = (overrides) => ({
   id: overrides.fullName, githubRepoId: 1, groupId: null, displayName: null, htmlUrl: `https://github.com/${overrides.fullName}`,
@@ -95,4 +96,15 @@ test("group names are normalized so the MCP tools match them loosely", async () 
   assert.equal(groupNameKey("  “AI   工具” "), "ai工具");
   assert.equal(groupNameKey("「AI 工具」"), groupNameKey("ai工具"));
   assert.notEqual(groupNameKey("AI 工具"), groupNameKey("AI 应用"));
+});
+
+test("group reordering puts listed groups first or last and keeps the rest in place", async () => {
+  const groups = ["开发", "AI 工具", "阅读", "邮箱"].map((name, index) => ({ id: `g${index}`, name }));
+  const names = (result) => result.order.map((group) => group.name);
+  assert.deepEqual(names(reorderGroups(groups, ["邮箱", "ai工具"])), ["邮箱", "AI 工具", "开发", "阅读"]);
+  assert.deepEqual(names(reorderGroups(groups, ["开发"], "end")), ["AI 工具", "阅读", "邮箱", "开发"]);
+  assert.deepEqual(names(reorderGroups(groups, ["g2"])), ["阅读", "开发", "AI 工具", "邮箱"]);
+  const partial = reorderGroups(groups, ["阅读", "不存在", "阅读"]);
+  assert.deepEqual(partial.missing, ["不存在"]);
+  assert.deepEqual(partial.duplicated, ["阅读"]);
 });

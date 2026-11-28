@@ -1,4 +1,5 @@
-import { AiRequestError, requestAiJson, resolveAiConfig } from "@/lib/ai";
+import { AiRequestError, requestAiJson } from "@/lib/ai";
+import { loadAiConfig } from "@/lib/ai-channels";
 import { fetchReadme } from "@/lib/github";
 import { NOTE_BATCH_SIZE, analyzeSchema, buildAnalyzePrompt, buildTranslatePrompt, needsChineseNote, parseAnalyzeResult, parseTranslateResult, readmeExcerpt, translateSchema, type NoteSource } from "@/lib/star-notes";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -41,7 +42,7 @@ export async function translateStarNotes({ budgetMs }: { budgetMs: number }): Pr
   if (error) throw error;
   const candidates = ((data ?? []) as StarRow[]).map(toSource).filter(needsChineseNote);
   if (!candidates.length) return { translated: 0, pending: 0 };
-  const resolved = resolveAiConfig();
+  const resolved = await loadAiConfig();
   if ("error" in resolved) return { translated: 0, pending: candidates.length, skipped: resolved.error };
   const { config } = resolved;
 
@@ -82,7 +83,7 @@ export class NoteError extends Error {
 
 // 编辑弹窗的「AI 分析」：结合 README 生成一条备注，只返回结果，不写数据库，由用户确认后保存
 export async function analyzeStarNote(id: string) {
-  const resolved = resolveAiConfig();
+  const resolved = await loadAiConfig();
   if ("error" in resolved) throw new NoteError(resolved.error, 503);
   const { config } = resolved;
   const { data, error } = await getSupabaseAdmin().from("github_stars").select("*").eq("id", id).maybeSingle();

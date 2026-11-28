@@ -1,3 +1,4 @@
+import { groupNameKey } from "@/lib/group-name";
 import type { BookmarkGroup, GithubGroup, GithubStar } from "@/lib/types";
 
 // MCP 工具用的纯函数：把分组数据整理成给 AI 看的精简结构，并做筛选、搜索和统计
@@ -213,4 +214,24 @@ export function findStar(groups: GithubGroup[], wanted: string) {
     if (star) return { star, groupName: group.name };
   }
   return null;
+}
+
+export type GroupPlacement = "start" | "end";
+
+// 调整分组顺序：列出的分组按给定顺序排在最前（或最后），没列出的保持原来的相对顺序
+// 分组按名称（不区分大小写和空格）或 id 匹配；找不到、重复列出的会报出来，调用方据此提示
+export function reorderGroups<T extends { id: string; name: string }>(current: T[], wanted: string[], placement: GroupPlacement = "start") {
+  const picked: T[] = [];
+  const missing: string[] = [];
+  const duplicated: string[] = [];
+  for (const ref of wanted) {
+    const key = groupNameKey(ref);
+    const group = current.find((item) => item.id === ref.trim()) ?? current.find((item) => groupNameKey(item.name) === key);
+    if (!group) missing.push(ref);
+    else if (picked.includes(group)) duplicated.push(ref);
+    else picked.push(group);
+  }
+  const rest = current.filter((group) => !picked.includes(group));
+  const order = placement === "end" ? [...rest, ...picked] : [...picked, ...rest];
+  return { order, missing, duplicated };
 }

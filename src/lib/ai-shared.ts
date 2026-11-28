@@ -36,10 +36,10 @@ export class AiRequestError extends Error {
 }
 
 export const statusMessages: Record<number, string> = {
-  401: "AI 接口密钥无效，请检查 AI_API_KEY",
+  401: "AI 接口密钥无效，请检查渠道的密钥（或 AI_API_KEY）",
   402: "AI 账户余额不足",
   403: "AI 接口拒绝访问，请检查密钥权限",
-  404: "AI 接口地址或模型名不正确，请检查 AI_BASE_URL 和 AI_MODEL",
+  404: "AI 接口地址或模型名不正确，请检查渠道的接口地址和模型（或 AI_BASE_URL 和 AI_MODEL）",
   429: "AI 接口请求太频繁或额度已用完，请稍后再试"
 };
 
@@ -53,14 +53,14 @@ export function statusError(status: number, detail: string) {
 
 export const timeoutError = () => new AiRequestError("AI 响应超时，请稍后重试", 504, "timeout");
 export const truncatedError = () => new AiRequestError("AI 输出被截断，这一批条目太多", 502, "truncated");
-export const refusalError = () => new AiRequestError("AI 拒绝了这次整理请求", 502);
+export const refusalError = () => new AiRequestError("AI 拒绝了这次请求", 502);
 export const blankError = () => new AiRequestError("AI 返回了空结果，请稍后重试", 503);
 
 export function transportError(error: unknown) {
   if (error instanceof AiRequestError) return error;
   const name = error instanceof Error ? error.name : "";
   if (name === "TimeoutError" || name === "AbortError") return timeoutError();
-  return new AiRequestError("无法连接 AI 接口，请检查 AI_BASE_URL", 503);
+  return new AiRequestError("无法连接 AI 接口，请检查渠道的接口地址（或 AI_BASE_URL）", 503);
 }
 
 // 剩余时间不够再发一次请求时直接按超时处理，避免超过函数时长上限

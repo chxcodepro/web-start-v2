@@ -37,3 +37,7 @@ Status: implemented
 - `add_bookmark` 用 `loadSiteMetadata` 抓标题和图标（走 `safe-remote`，拒绝内网地址），抓不到用域名；重复网址默认报错。
 - `unstar_repo`、`delete_bookmark` 标 `destructiveHint`，客户端会先请用户确认；错误只把业务原因（`WriteError`、GitHub 错误）返回给 AI，数据库错误只记日志。
 - 验证：新增 `npm run test:mcp`，不起服务、在进程内替换 `fetch` 模拟 PostgREST 和 GitHub（本机回环被拦截），覆盖访客/管理员工具列表、错误令牌、访客调用写入被拒，以及每个写入工具的成功和主要失败路径。没有用真实数据库和 GitHub 账号测试。
+
+## 2026-11-28 补充：分组排序
+
+新增 `reorder_groups`：列出的分组按给定顺序排到最前（`placement: end` 时排到最后），没列出的保持相对顺序，这样「把邮箱挪到第一个」只需要列一个分组。计算放在 `mcp-collection.ts` 的 `reorderGroups`（纯函数，有单元测试），写入只更新顺序变了的分组。有任何一个分组名找不到时整体不改，并在错误里列出现有分组，方便 AI 改正后重试；Star 的「未分组」是虚拟分组，固定在最后，传了会报错。

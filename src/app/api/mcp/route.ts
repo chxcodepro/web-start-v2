@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createMcpHandler } from "mcp-handler";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { WriteError, addBookmark, createGroup, deleteBookmark, moveItems, renameGroup, starRepo, unstarRepo, updateBookmark, updateStar } from "@/lib/collection-write";
+import { WriteError, addBookmark, createGroup, deleteBookmark, moveItems, renameGroup, reorderGroupList, starRepo, unstarRepo, updateBookmark, updateStar } from "@/lib/collection-write";
 import { getBookmarkGroups, getGithubGroups } from "@/lib/data";
 import { fetchReadme } from "@/lib/github";
 import { buildOverview, filterBookmarks, filterStars, findStar, MAX_LIMIT, toBookmarkViews, toStarView, toStarViews } from "@/lib/mcp-collection";
@@ -208,9 +208,20 @@ function registerWriteTools(server: McpServer) {
     inputSchema: z.object({ kind: kindField, group: z.string().min(1).max(40).describe("现在的分组名"), newName: z.string().min(1).max(40) }),
     annotations: { ...writes, idempotentHint: true }
   }, async ({ kind, group, newName }) => attempt(() => renameGroup(kind, group, newName)));
+
+  server.registerTool("reorder_groups", {
+    title: "调整分组顺序",
+    description: "调整书签或 Star 分组在页面上的先后顺序。order 里列出的分组按给定顺序排到最前面（placement 为 end 时排到最后面），没列出的保持原来的相对顺序；要完整重排就把全部分组都列出来。分组按名称匹配（不区分大小写和空格），有任何一个找不到时整体不改并返回现有分组。Star 的「未分组」固定在最后，不参与排序。返回调整后的完整顺序。",
+    inputSchema: z.object({
+      kind: kindField,
+      order: z.array(z.string().min(1).max(40)).min(1).max(200).describe("分组名，按想要的先后顺序"),
+      placement: z.enum(["start", "end"]).optional().describe("列出的分组放在最前（start，默认）还是最后（end）")
+    }),
+    annotations: { ...writes, idempotentHint: true }
+  }, async ({ kind, order, placement = "start" }) => attempt(() => reorderGroupList(kind, order, placement)));
 }
 
-const serverInfo = { name: "start-web", version: "1.1.0" };
+const serverInfo = { name: "start-web", version: "1.2.0" };
 
 const publicHandler = createMcpHandler((server) => registerReadTools(server, false), {
   serverInfo,

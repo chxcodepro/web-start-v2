@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { setGithubStar } from "@/lib/github";
 import { groupNameKey, normalizeGroupName } from "@/lib/group-name";
-import { REPO_PATTERN, repoKey, urlKey } from "@/lib/mcp-collection";
+import { REPO_PATTERN, reorderGroups, repoKey, urlKey, type GroupPlacement } from "@/lib/mcp-collection";
 import { loadSiteMetadata } from "@/lib/site-metadata";
 import { translateStarNotes } from "@/lib/star-notes-server";
 import { getSupabaseAdmin, hasDatabaseConfig } from "@/lib/supabase";
@@ -85,6 +85,22 @@ export async function renameGroup(kind: GroupKind, ref: string, newName: string)
   if (error) throw error;
   refresh(kind);
   return { renamed: { id: group.id, from: group.name, to: name } };
+}
+
+export async function reorderGroupList(kind: GroupKind, wanted: string[], placement: GroupPlacement) {
+  if (kind === "github" && wanted.some((ref) => groupNameKey(ref) === groupNameKey(UNGROUPED))) throw new WriteError("「未分组」固定在最后，不参与排序");
+  const current = await listGroups(kind);
+  const { order, missing, duplicated } = reorderGroups(current, wanted, placement);
+  // 有找不到的分组就整体不改，免得只排了一半
+  if (missing.length) throw new WriteError(`没有找到这些分组：${missing.map((name) => `「${name}」`).join("、")}。现有分组：${current.map((group) => group.name).join("、")}`);
+  const changed = order.map((group, index) => ({ group, index })).filter(({ group, index }) => current[index]?.id !== group.id);
+  if (changed.length) {
+    const results = await Promise.all(changed.map(({ group, index }) => db().from("groups").update({ sort_order: index }).eq("id", group.id).eq("kind", kind)));
+    const failed = results.find((result) => result.error)?.error;
+    if (failed) throw failed;
+    refresh(kind);
+  }
+  return { order: order.map((group) => group.name), changed: changed.length, ...(duplicated.length ? { ignoredDuplicates: duplicated } : {}) };
 }
 
 // ---------- Star ----------

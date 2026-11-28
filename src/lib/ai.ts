@@ -4,7 +4,7 @@ import { requestOpenAiFormat } from "@/lib/ai-openai";
 import type { AiConfig, AiMessage, AiProvider, AiRequestOptions } from "@/lib/ai-shared";
 
 // AI 渠道配置与请求分发：OpenAI 格式（DeepSeek、OpenAI、其他兼容接口）、Anthropic 格式、Gemini 格式
-// 默认渠道为 DeepSeek；密钥只在服务端读取，不会下发到浏览器
+// 默认渠道为 DeepSeek；密钥只在服务端读取，不会下发到浏览器。配置可以来自环境变量，也可以在网页上设置（ai-channels.ts）
 
 export { AiRequestError, parseJsonContent } from "@/lib/ai-shared";
 export type { AiConfig, AiMessage, AiProvider } from "@/lib/ai-shared";
@@ -21,6 +21,13 @@ const presets: Record<AiProvider, { label: string; defaultModel: string }> = {
   compatible: { label: "OpenAI 兼容接口", defaultModel: "" }
 };
 
+export const AI_PROVIDERS = Object.keys(presets) as AiProvider[];
+
+// 网页设置里显示的渠道名称和默认模型
+export function providerPresets() {
+  return Object.fromEntries(Object.entries(presets).map(([key, value]) => [key, { label: value.label, defaultModel: value.defaultModel }])) as Record<AiProvider, { label: string; defaultModel: string }>;
+}
+
 const providerNames: Record<string, AiProvider> = {
   deepseek: "deepseek",
   openai: "openai",
@@ -36,9 +43,10 @@ function readEnv(name: string) {
   return /^<.*>$/.test(value) ? "" : value;
 }
 
-function detectProvider(url: URL): AiProvider {
-  const explicit = readEnv("AI_PROVIDER").toLowerCase();
-  if (explicit) return providerNames[explicit] ?? "compatible";
+function detectProvider(url: URL, explicitName: string): AiProvider {
+  const explicit = explicitName.trim().toLowerCase();
+  // 「auto」和留空一样按地址识别；不认识的名称按通用兼容接口处理
+  if (explicit && explicit !== "auto") return providerNames[explicit] ?? "compatible";
   // 没指定时按官方地址判断，其余地址默认按 DeepSeek 渠道处理
   const path = url.pathname.toLowerCase();
   if (url.hostname === "api.openai.com") return "openai";
@@ -67,26 +75,38 @@ function geminiEndpoint(url: URL, path: string, model: string) {
   return `${url.origin}${base}/models/${encodeURIComponent(model.replace(/^models\//, ""))}:generateContent${url.search}`;
 }
 
-export function resolveAiConfig(): { config: AiConfig } | { error: string } {
-  const baseUrl = readEnv("AI_BASE_URL");
-  const apiKey = readEnv("AI_API_KEY");
-  if (!baseUrl || !apiKey) return { error: "AI 尚未配置：请设置 AI_BASE_URL 和 AI_API_KEY" };
+export type AiConfigInput = { baseUrl: string; apiKey: string; provider?: string; model?: string; reasoningEffort?: string };
+
+// 报错时提示用户去改哪一项：环境变量用变量名，网页设置用表单里的字段名
+type FieldNames = { baseUrl: string; apiKey: string; model: string };
+const envFields: FieldNames = { baseUrl: "AI_BASE_URL", apiKey: "AI_API_KEY", model: "AI_MODEL" };
+export const formFields: FieldNames = { baseUrl: "接口地址", apiKey: "密钥", model: "模型" };
+
+export function buildAiConfig(input: AiConfigInput, fields: FieldNames = formFields): { config: AiConfig } | { error: string } {
+  const baseUrl = input.baseUrl.trim();
+  const apiKey = input.apiKey.trim();
+  if (!baseUrl || !apiKey) return { error: `AI 尚未配置：请设置 ${fields.baseUrl} 和 ${fields.apiKey}` };
   let url: URL;
   try {
     url = new URL(baseUrl);
   } catch {
-    return { error: "AI_BASE_URL 不是有效的网址" };
+    return { error: `${fields.baseUrl} 不是有效的网址` };
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return { error: "AI_BASE_URL 只支持 http 或 https" };
-  const provider = detectProvider(url);
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { error: `${fields.baseUrl} 只支持 http 或 https` };
+  const provider = detectProvider(url, input.provider ?? "");
   const preset = presets[provider];
-  const model = readEnv("AI_MODEL") || preset.defaultModel;
-  if (!model) return { error: `${preset.label}需要设置 AI_MODEL` };
+  const model = input.model?.trim() || preset.defaultModel;
+  if (!model) return { error: `${preset.label}需要设置 ${fields.model}` };
   const path = url.pathname.replace(/\/+$/, "");
   const endpoint = provider === "anthropic" ? anthropicEndpoint(url, path)
     : provider === "gemini" ? geminiEndpoint(url, path, model)
       : chatEndpoint(url, path);
-  return { config: { provider, label: preset.label, endpoint, apiKey, model, reasoningEffort: readEnv("AI_REASONING_EFFORT").toLowerCase() } };
+  return { config: { provider, label: preset.label, endpoint, apiKey, model, reasoningEffort: (input.reasoningEffort ?? "").trim().toLowerCase() } };
+}
+
+// 环境变量里的配置；网页上配置的渠道优先，见 ai-channels.ts 的 loadAiConfig
+export function resolveAiConfig(): { config: AiConfig } | { error: string } {
+  return buildAiConfig({ baseUrl: readEnv("AI_BASE_URL"), apiKey: readEnv("AI_API_KEY"), provider: readEnv("AI_PROVIDER"), model: readEnv("AI_MODEL"), reasoningEffort: readEnv("AI_REASONING_EFFORT") }, envFields);
 }
 
 export function requestAiJson(config: AiConfig, messages: AiMessage[], options: AiRequestOptions) {

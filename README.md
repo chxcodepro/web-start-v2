@@ -13,6 +13,7 @@
 - GitHub Star 手动同步与 Vercel 每日定时同步
 - GitHub Star 本地分组、自定义名称、备注及公开状态
 - Star 同步后自动把英文简介翻译成中文写进备注；编辑项目时可以让 AI 结合 README 分析出一条备注
+- AI 渠道可以在网页上配置多个、随时切换，密钥加密保存；也可以用环境变量
 - GitHub Release 版本与文件选择、代理加速下载；访客可下载公开 Star，无 Release 时下载默认分支源码
 - 无确认直接取消 Star，失败自动回滚，成功后可撤销
 - MCP 接口（`/api/mcp`）：AI 客户端可以读取书签和 Star 做分析；带令牌可读未公开内容，并能 Star 仓库、添加书签、调整分组
@@ -35,7 +36,7 @@ npm run dev
 
 为了改善中国大陆访问体验，建议创建 **Singapore (ap-southeast-1)** 区域项目。浏览器不会直接请求 Supabase；公开请求由部署在新加坡的 Vercel Function 读取并缓存，因此数据库的跨境延迟不会落在每个访客身上。
 
-1. 在 Supabase SQL Editor 按编号执行 [`supabase/migrations/001_initial.sql`](supabase/migrations/001_initial.sql) 和后续迁移；已有数据库还需要执行 [`supabase/migrations/002_star_display_name.sql`](supabase/migrations/002_star_display_name.sql) 和 [`supabase/migrations/003_star_topics.sql`](supabase/migrations/003_star_topics.sql)。
+1. 在 Supabase SQL Editor 按编号执行 [`supabase/migrations/001_initial.sql`](supabase/migrations/001_initial.sql) 和后续迁移；已有数据库还需要执行 [`supabase/migrations/002_star_display_name.sql`](supabase/migrations/002_star_display_name.sql) 、[`supabase/migrations/003_star_topics.sql`](supabase/migrations/003_star_topics.sql) 和 [`supabase/migrations/004_ai_channels.sql`](supabase/migrations/004_ai_channels.sql)（网页上配置 AI 渠道要用）。
 2. 在 Project Settings → API 获取 Project URL 和 `service_role` key。
 3. 填写 `SUPABASE_URL` 与 `SUPABASE_SERVICE_ROLE_KEY`。
 
@@ -87,7 +88,14 @@ Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DO
 
 AI 用于 Star 的中文备注：同步后把英文简介翻译成中文，编辑项目时「AI 分析」结合 README 写一条备注（见第 3 节）。没有配置 AI 时，同步照常进行，只是不翻译。
 
-支持三种接口格式，`AI_PROVIDER` 决定用哪种格式和哪组请求参数；不填时按 `AI_BASE_URL` 的官方地址自动识别，其余地址按 DeepSeek 处理：
+AI 渠道有两种配置方式，网页上的优先：
+
+- **在网页上配置（推荐，方便经常换）**：登录后进入管理模式，点工具条里的「AI 渠道」。可以保存多个渠道（名称、接口格式、接口地址、密钥、模型、推理强度），点选哪个就用哪个，保存前可以「测试连接」。密钥用 `AUTH_SECRET` 加密后存进数据库，之后只显示末尾 4 位，不会再发回浏览器。需要先执行 `004_ai_channels.sql`。注意：更换 `AUTH_SECRET` 后已保存的密钥会解不开，要重新填一次。
+- **在 Vercel 环境变量里配置**：设置下面的 `AI_BASE_URL`、`AI_API_KEY` 等，改完要重新部署。网页上没有选中任何渠道（选了「环境变量」那一项）时用这一组。
+
+两种方式的字段含义一样，见下表。
+
+支持三种接口格式，`AI_PROVIDER`（网页上的「接口格式」）决定用哪种格式和哪组请求参数；不填或选「自动识别」时按接口地址的官方域名自动识别，其余地址按 DeepSeek 处理：
 
 | 渠道 | `AI_PROVIDER` | 接口格式 | 默认模型 | 请求参数 |
 | --- | --- | --- | --- | --- |
@@ -135,6 +143,7 @@ AI 用于 Star 的中文备注：同步后把英文简介翻译成中文，编�
 | `update_bookmark` | 改书签的标题、网址、描述、分组、标签、公开状态 |
 | `delete_bookmark` | 永久删除书签 |
 | `create_group` / `rename_group` | 新建、重命名书签或 Star 分组 |
+| `reorder_groups` | 调整分组的先后顺序：列出的分组按给定顺序排到最前（或最后），其余保持原顺序；有找不到的分组时整体不改 |
 
 - 条目按 AI 容易给出的方式指定：Star 用 `owner/repo` 或 GitHub 链接，书签用网址或唯一的标题，也都可以用 id。
 - 分组按名称匹配（不区分大小写和空格）；写入时分组不存在会自动新建，Star 的「未分组」表示移出分组。
@@ -190,9 +199,12 @@ npm run typecheck
 npm run build
 npm test
 npm run test:mcp
+npm run test:ai-channels
 ```
 
-`npm run test:mcp` 不启动服务，直接调用 MCP 路由，用模拟的数据库和 GitHub 接口跑一遍访客和管理员的工具列表、令牌校验和全部写入工具。
+`npm run test:mcp` 不启动服务，直接调用 MCP 路由，用模拟的数据库和 GitHub 接口跑一遍访客和管理员的工具列表、令牌校验和全部写入工具（含分组排序）。
+
+`npm run test:ai-channels` 同样不启动服务，用内存数据库跑一遍网页上的 AI 渠道设置：新增、切换、编辑时保留密钥、测试连接、解密失败提示、回退到环境变量，以及没执行 004 迁移时的提示。
 
 ## 说明
 
