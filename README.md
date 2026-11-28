@@ -16,7 +16,7 @@
 - GitHub Release 版本与文件选择、代理加速下载；访客可下载公开 Star，无 Release 时下载默认分支源码
 - 无确认直接取消 Star，失败自动回滚，成功后可撤销
 - AI 整理：可以只用现有分组，也可以先让 AI 提议新分组、确认后再归类；审阅和整理结果里都带上项目简介，应用后可撤销
-- MCP 接口（`/api/mcp`）：AI 客户端可以只读访问书签和 Star 做分析，带令牌可读未公开内容
+- MCP 接口（`/api/mcp`）：AI 客户端可以读取书签和 Star 做分析；带令牌可读未公开内容，并能 Star 仓库、添加书签、调整分组
 - Supabase 仅由服务端访问；公开页面使用 Next.js 缓存
 - 未配置外部服务时自动使用演示数据，仍可构建和预览
 
@@ -120,11 +120,11 @@ Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DO
 
 同一套 AI 配置也用于 Star 的中文备注（见第 3 节）；没有配置 AI 时，同步照常进行，只是不翻译。
 
-## 5. 接入 MCP，让 AI 分析收藏（可选）
+## 5. 接入 MCP，让 AI 分析和整理收藏（可选）
 
-站点在 `/api/mcp` 提供一个只读的 MCP 服务（Streamable HTTP），Claude、Cursor 等 AI 客户端连上后可以直接读取书签和 GitHub Star 来做分析，比如「我收藏的 AI 项目大致分几类」「找出语言是 Rust 的 Star」「哪些 Star 还没有备注」。
+站点在 `/api/mcp` 提供 MCP 服务（Streamable HTTP），Claude、Cursor 等 AI 客户端连上后可以直接读取书签和 GitHub Star 来做分析，比如「我收藏的 AI 项目大致分几类」「找出语言是 Rust 的 Star」「哪些 Star 还没有备注」；带上令牌后还能直接整理，比如「Star 一下 vercel/next.js，放到前端分组」「把这个网页收藏到 AI 分组」。
 
-工具：
+读取工具（所有人可用）：
 
 | 工具 | 作用 |
 | --- | --- |
@@ -133,11 +133,30 @@ Release 下载默认使用 `https://gh-proxy.com/` 加速。可通过 `GITHUB_DO
 | `list_stars` | 按分组、语言、topic 筛选，关键词搜索，按页面顺序、收藏时间、Star 数或更新时间排序，分页 |
 | `get_star_details` | 某个已收藏仓库的完整信息，默认附 README 开头（最多约 6000 字） |
 
+写入工具（只有带正确令牌才出现）：
+
+| 工具 | 作用 |
+| --- | --- |
+| `star_repo` | 在 GitHub 上 Star 仓库并加入收藏，可指定分组、显示名称、备注、是否公开；没给备注时把英文简介翻译成中文备注 |
+| `unstar_repo` | 在 GitHub 上取消 Star 并移出收藏，数据库失败会恢复 GitHub 状态 |
+| `update_star` | 改 Star 的分组、显示名称、备注、公开状态，只改传了的字段 |
+| `move_items` | 把多个书签或 Star 一次移到同一个分组，找不到的单独列出 |
+| `add_bookmark` | 收藏网页，不填标题时自动抓取标题和图标；重复网址会提示已收藏在哪个分组 |
+| `update_bookmark` | 改书签的标题、网址、描述、分组、标签、公开状态 |
+| `delete_bookmark` | 永久删除书签 |
+| `create_group` / `rename_group` | 新建、重命名书签或 Star 分组 |
+
+- 条目按 AI 容易给出的方式指定：Star 用 `owner/repo` 或 GitHub 链接，书签用网址或唯一的标题，也都可以用 id。
+- 分组按名称匹配（不区分大小写和空格）；写入时分组不存在会自动新建，Star 的「未分组」表示移出分组。
+- 改完会刷新页面缓存，网页上马上能看到。
+- `unstar_repo`、`delete_bookmark` 标记为破坏性操作，Claude 等客户端会在执行前请你确认。
+
 权限：
 
-- 不带令牌：和访客一样，只能读到公开的分组和条目。
-- 带 `Authorization: Bearer <MCP_TOKEN>`：能读到全部内容，结果里会带 `isPublic` 标出是否公开。令牌不对时直接返回 401。
-- 所有工具都只读，不会改数据库；`get_star_details` 只能查已经收藏的仓库，不能拿来代理任意 GitHub 请求。
+- 不带令牌：和访客一样，只能读到公开的分组和条目，工具列表里没有写入工具。
+- 带 `Authorization: Bearer <MCP_TOKEN>`：能读到全部内容（结果里会带 `isPublic`），并且可以使用写入工具。令牌不对时直接返回 401。
+- 令牌相当于管理员权限，只放在自己的 AI 客户端配置里；泄露后在 Vercel 换一个新值并重新部署即可作废旧令牌。
+- `get_star_details` 只能查已经收藏的仓库，不能拿来代理任意 GitHub 请求；`add_bookmark` 抓取网页时会拒绝内网地址。
 
 配置：在 Vercel 环境变量里加 `MCP_TOKEN`（可用 `openssl rand -hex 32` 生成），重新部署。
 
@@ -181,7 +200,10 @@ npm run typecheck
 npm run build
 npm test
 npm run test:ai
+npm run test:mcp
 ```
+
+`npm run test:mcp` 不启动服务，直接调用 MCP 路由，用模拟的数据库和 GitHub 接口跑一遍访客和管理员的工具列表、令牌校验和全部写入工具。
 
 `npm run test:ai` 会用模拟的数据库、AI 接口和登录会话启动独立的开发服务，在浏览器里跑完整的 AI 整理流程；设置 `SMOKE_PROVIDER` 为 `openai`、`anthropic` 或 `gemini` 可按对应渠道再跑一遍。需要本机安装 Chrome 和 Playwright（可用 `PLAYWRIGHT_MODULE` 指定 playwright-core 路径）。
 

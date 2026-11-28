@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOverview, filterBookmarks, filterStars, findStar, matchGroup, paginate, toBookmarkViews, toStarViews } from "../src/lib/mcp-collection.ts";
+import { REPO_PATTERN, buildOverview, filterBookmarks, filterStars, findStar, matchGroup, paginate, repoKey, toBookmarkViews, toStarViews, urlKey } from "../src/lib/mcp-collection.ts";
 
 const star = (overrides) => ({
   id: overrides.fullName, githubRepoId: 1, groupId: null, displayName: null, htmlUrl: `https://github.com/${overrides.fullName}`,
@@ -79,4 +79,12 @@ test("stars can be found by repo name, GitHub link or id", () => {
   assert.equal(findStar(starGroups, "https://github.com/foo/react-ui/")?.groupName, "未分组");
   assert.equal(findStar(starGroups, "acme/rag")?.star.id, "acme/rag");
   assert.equal(findStar(starGroups, "other/repo"), null);
+});
+
+test("repo and url keys normalize what AI clients tend to pass", () => {
+  assert.equal(repoKey("https://github.com/Vercel/Next.js/tree/canary?tab=readme"), "vercel/next.js");
+  assert.equal(repoKey("acme/tool.git"), "acme/tool");
+  assert.equal(REPO_PATTERN.test(repoKey("not a repo")), false);
+  assert.equal(urlKey("https://www.Example.com/docs/"), urlKey("http://example.com/docs"));
+  assert.notEqual(urlKey("https://example.com/a"), urlKey("https://example.com/b"));
 });

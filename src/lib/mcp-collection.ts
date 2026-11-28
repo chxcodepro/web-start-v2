@@ -185,9 +185,29 @@ export function buildOverview(bookmarkGroups: BookmarkGroup[], starGroups: Githu
   };
 }
 
+// owner/repo 或 GitHub 链接 → 小写的 owner/repo；链接后面多余的路径（/tree/main 等）去掉
+export function repoKey(value: string) {
+  const text = value.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, "").replace(/[?#].*$/, "");
+  const [owner = "", repo = ""] = text.split("/");
+  return `${owner}/${repo.replace(/\.git$/i, "")}`.toLowerCase();
+}
+
+export const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+// 比较网址时忽略协议大小写、www、末尾斜杠
+export function urlKey(value: string) {
+  try {
+    const url = new URL(value.trim());
+    const path = url.pathname.replace(/\/+$/, "");
+    return `${url.hostname.replace(/^www\./, "").toLowerCase()}${path}${url.search}`;
+  } catch {
+    return value.trim().toLowerCase();
+  }
+}
+
 // 按 id 或 owner/repo（不区分大小写）找 Star，允许直接粘贴 GitHub 链接
 export function findStar(groups: GithubGroup[], wanted: string) {
-  const key = normalize(wanted).replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  const key = repoKey(wanted);
   for (const group of groups) {
     const star = group.items.find((item) => item.id === wanted.trim() || item.fullName.toLowerCase() === key);
     if (star) return { star, groupName: group.name };

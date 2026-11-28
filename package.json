@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:loading": "node tests/loading-smoke.mjs",
     "test:ai": "node tests/ai-organize-smoke.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:mcp": "node tests/mcp-smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

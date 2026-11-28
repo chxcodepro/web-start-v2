@@ -26,3 +26,14 @@ Status: implemented
 - 不起服务，直接调用路由的 `POST`，用演示数据跑了 initialize、tools/list、collection_overview、带令牌的 list_stars、错误令牌（401）、查不到的仓库（isError）。
 - webpack 生产构建通过（先前 `.next` 缓存损坏会让 webpack 报 `WasmHash` 错误，删掉 `.next` 后正常，与本次改动无关）。
 - 没有在线上用真实数据和真实客户端测试。
+
+## 2026-11-28 补充：写入工具
+
+用户希望通过 MCP 直接 Star 仓库并分组、添加收藏网页，于是加了 9 个写入工具：`star_repo`、`unstar_repo`、`update_star`、`move_items`、`add_bookmark`、`update_bookmark`、`delete_bookmark`、`create_group`、`rename_group`。
+
+- **只对带令牌的请求注册**：路由按令牌分成两个 `createMcpHandler`，访客的工具列表里根本没有写入工具，不只是调用时拒绝。不再用 `withMcpAuth`，读取工具在注册时就知道是不是管理员。
+- **按名称而不是 id 操作**（`src/lib/collection-write.ts`）：Star 用 `owner/repo` 或 GitHub 链接，书签用网址（忽略 www、末尾斜杠、协议）或唯一标题；分组按 `groupNameKey` 匹配，写入时不存在就新建。管理页面的 `/api/manage/collection` 保持按 id 操作，没有改动。
+- `star_repo` 先读 `/repos/{owner}/{repo}` 拿元数据（同时确认仓库存在），再 Star，再写数据库；数据库失败时撤销这次 Star（原来就 Star 过的不动）。没给备注时调用 `translateStarNotes` 翻译，最多 20 秒，失败不影响结果。路由 `maxDuration` 提到 60 秒。
+- `add_bookmark` 用 `loadSiteMetadata` 抓标题和图标（走 `safe-remote`，拒绝内网地址），抓不到用域名；重复网址默认报错。
+- `unstar_repo`、`delete_bookmark` 标 `destructiveHint`，客户端会先请用户确认；错误只把业务原因（`WriteError`、GitHub 错误）返回给 AI，数据库错误只记日志。
+- 验证：新增 `npm run test:mcp`，不起服务、在进程内替换 `fetch` 模拟 PostgREST 和 GitHub（本机回环被拦截），覆盖访客/管理员工具列表、错误令牌、访客调用写入被拒，以及每个写入工具的成功和主要失败路径。没有用真实数据库和 GitHub 账号测试。
