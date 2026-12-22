@@ -1,0 +1,5 @@
+-dontobfuscate
+-dontwarn org.jetbrains.annotations.NotNull
+-dontwarn org.jetbrains.annotations.Nullable
+-keep class com.chxpro.webstart.clip.Bridge { public static void main(java.lang.String[]); }
+-keep class com.chxpro.webstart.clip.Session { public static void main(java.lang.String[]); }

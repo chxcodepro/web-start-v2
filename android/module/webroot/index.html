@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Web Start · 剪贴板同步</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>剪贴板同步</h1>
+      <button id="refresh" class="icon" aria-label="刷新状态"><svg viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M5 9a7.5 7.5 0 0 1 14.5-1M19 15a7.5 7.5 0 0 1-14.5 1"/></svg></button>
+      <button id="theme" class="icon" aria-label="选择主题" aria-controls="appearance" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 1 10-10c0 3.4-2.5 4-4.6 4h-2.1a2 2 0 0 0-1.5 3.3C15 20.8 14 22 12 22Z"/><g fill="currentColor" stroke="none"><circle cx="6.8" cy="12" r="1.4"/><circle cx="9" cy="7.8" r="1.4"/><circle cx="14" cy="7" r="1.4"/><circle cx="17.8" cy="10.6" r="1.4"/></g></svg></button>
+      <section id="appearance" class="appearance" aria-label="主题" hidden>
+        <h3>主题</h3>
+        <div id="styles" role="group" aria-label="界面风格">
+          <button data-style="material"><i></i>Material 3</button>
+          <button data-style="ios"><i></i>iOS</button>
+          <button data-style="fluent"><i></i>Fluent</button>
+          <button data-style="glass"><i></i>玻璃</button>
+        </div>
+        <div id="tones" role="group" aria-label="明暗模式">
+          <button data-tone="auto">跟随系统</button><button data-tone="light">浅色</button><button data-tone="dark">深色</button>
+        </div>
+      </section>
+    </header>
+    <section class="connection">
+      <div class="rail" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect x="8" y="3" width="16" height="26" rx="3"/><path d="M14 25h4"/></svg>
+        <i></i><svg class="cloud" viewBox="0 0 32 32"><path d="M9 24a6 6 0 0 1-1-12 8.5 8.5 0 0 1 16.6 1.4A5.4 5.4 0 0 1 24 24H9Z"/></svg><i></i>
+        <svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="18" rx="3"/><path d="M16 23v4m-6 0h12"/></svg>
+      </div>
+      <h2 role="status" id="title">正在检查</h2>
+      <div id="status" aria-live="polite" hidden></div>
+      <input id="password" type="password" aria-label="剪贴板密码" placeholder="剪贴板密码" autocomplete="off" minlength="6" maxlength="128" enterkeyhint="go" hidden>
+      <button id="primary" disabled>检查中</button>
+    </section>
+    <div id="message" role="alert" hidden></div>
+    <section class="controls">
+      <div class="row">
+        <h3 id="switch-label">自动同步</h3>
+        <button id="toggle" type="button" role="switch" aria-labelledby="switch-label" aria-checked="false" disabled><span></span></button>
+      </div>
+      <div class="row site-row">
+        <h3><label for="site">同步网站</label></h3>
+        <label id="site-field" for="site">
+          <input id="site" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="300" value="start.chxpro.com" aria-label="同步网站">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15Z"/></svg>
+        </label>
+        <span id="active-site" hidden></span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

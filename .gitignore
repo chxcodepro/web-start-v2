@@ -7,9 +7,12 @@ node_modules/
 npm-debug.log*
 .oce-client/
 .codegraph/
+.codex-attachments/
 artifacts/loading-recovery/
 artifacts/loading-dev*.log
 artifacts/tmp/
+artifacts/android/
+artifacts/android-signing/
 artifacts/ai-organize/
 
 .vercel

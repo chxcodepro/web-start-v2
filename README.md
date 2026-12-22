@@ -4,6 +4,7 @@
 
 ## 已实现
 
+- [Android Root 剪贴板同步模块](android/README.md)，在 WebUI 内连接并开启自动同步，新复制的文字会追加到同一密码对应的网页剪切板，两条之间空一行。可从 [GitHub Releases](https://github.com/chxcodepro/web-start-v2/releases/tag/v2.2.1) 下载安装包
 - 网址与 GitHub Star 独立顶层页面
 - 网址分组、增删改、公开状态、拖动与键盘按钮排序
 - Google / Bing 搜索，支持 `g 关键词`、`b 关键词` 临时切换
