@@ -42,9 +42,14 @@ try {
     await wait(mode);
   };
   await wait("idle");
-  assert.equal(await page.inputValue("#site"), "start.chxpro.com");
+  assert.equal(await page.inputValue("#site"), "");
+  await page.evaluate(() => localStorage.setItem("webstart-clipboard-site", "legacy.example.org"));
+  await page.reload(); await wait("idle");
+  assert.equal(await page.inputValue("#site"), "");
+  assert.equal(await page.evaluate(() => localStorage.getItem("webstart-clipboard-site")), null);
   for (const width of [320, 359, 360, 361, 375, 599, 600, 601, 1440]) {
     await page.setViewportSize({width,height:850});
+    await page.screenshot({path:out+"empty-"+width+".png",fullPage:true});
     assert.equal(await page.isVisible("#appearance"),false);
     await page.click("#theme");
     assert.equal(await page.getAttribute("#theme","aria-expanded"),"true");
@@ -73,7 +78,15 @@ try {
 
   await page.click("#primary");
   await page.waitForSelector("#message:visible");
+  assert.match(await page.innerText("#message"),/请填写同步网站/);
+  assert.equal(await page.evaluate(() => window.calls.includes("prepare")), false);
+  await page.fill("#site","copy.example.org");
+  await page.click("#primary");
   assert.match(await page.innerText("#message"),/密码长度/);
+  await page.fill("#site","");
+  await page.press("#site","Enter");
+  await page.reload(); await wait("idle");
+  assert.equal(await page.inputValue("#site"),"");
   for (const bad of ["http://other.org", "https://wrong.site@host.org", "https://host.org/other", "host.org;echo", "127.0.0.1"]) {
     await page.fill("#site",bad);
     await page.click("#primary");

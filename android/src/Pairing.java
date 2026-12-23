@@ -18,7 +18,8 @@ final class Pairing {
         final String password;
         Credentials(String value) {
             int split = value.indexOf('\n');
-            host = split < 0 ? "start.chxpro.com" : value.substring(0, split);
+            if (split <= 0) throw new IllegalArgumentException();
+            host = value.substring(0, split);
             password = value.substring(split + 1);
             if (password.length() < 6 || password.length() > 128 || host.length() > 253
                 || !host.matches("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?"))

@@ -26,7 +26,9 @@ public class PairingTest {
             System.out.println("OK");
             return;
         }
-        for (String invalid : new String[]{"a.b/clip", "http://host.io", "user@host.io", "127.0.0.1", "x..io", "x.io:80"}) {
+        try { new Pairing.Credentials("password-only"); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) {}
+        for (String invalid : new String[]{"", " ", "a.b/clip", "http://host.io", "user@host.io", "127.0.0.1", "x..io", "x.io:80"}) {
             try { new Pairing.Credentials(invalid + "\nabcdef"); throw new AssertionError(); }
             catch (IllegalArgumentException expected) {}
         }

@@ -8,7 +8,7 @@ The existing Vercel project is locally linked but has no Git repository connecti
 
 ## Decision
 
-The existing `start-web` Vercel project connects to `chxcodepro/web-start-v2` through the native GitHub integration. Its production branch is `main`, and Git-provider deployment creation is enabled. Successful builds from pushes to `main` update `https://start.chxpro.com`; other branches use Preview deployments.
+The existing `start-web` Vercel project connects to `chxcodepro/web-start-v2` through the native GitHub integration. Its production branch is `main`, and Git-provider deployment creation is enabled. Successful builds from pushes to `main` update `https://start.xxwee.com`; other branches use Preview deployments.
 
 The project, domains, production environment variables, Singapore function region, and scheduled GitHub sync remain unchanged. No parallel GitHub Actions deployment workflow is introduced, and no Vercel or database credentials are added to the repository.
 

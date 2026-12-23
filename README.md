@@ -4,7 +4,7 @@
 
 ## 已实现
 
-- [Android Root 剪贴板同步模块](android/README.md)，在 WebUI 内连接并开启自动同步，新复制的文字会追加到同一密码对应的网页剪切板，两条之间空一行。可从 [GitHub Releases](https://github.com/chxcodepro/web-start-v2/releases/tag/v2.2.1) 下载安装包
+- [Android Root 剪贴板同步模块](android/README.md)，在 WebUI 内填写同步网站并连接，新复制的文字会追加到同一密码对应的网页剪切板，两条之间空一行。可从 [GitHub Releases](https://github.com/chxcodepro/web-start-v2/releases/latest) 下载安装包
 - 网址与 GitHub Star 独立顶层页面
 - 网址分组、增删改、公开状态、拖动与键盘按钮排序
 - Google / Bing 搜索，支持 `g 关键词`、`b 关键词` 临时切换
@@ -71,7 +71,7 @@ npm run dev
 
 1. 重启本地开发服务或重新部署 Vercel，让环境变量生效。
 2. 点击页面右下角的登录图标，进入 GitHub 授权页。
-3. 授权成功后自动进入 `/manage`；顶部出现“已登录”即表示管理员身份验证完成。
+3. 授权成功后返回首页或之前请求的 API 管理页，顶部会出现钥匙图标。
 4. 在“书签与分组”或“GitHub Star”标签中改名、分组、填写备注并排序。
 
 ## 3. 配置 GitHub Star 同步
@@ -171,7 +171,7 @@ AI 渠道有两种配置方式，网页上的优先：
 客户端连接示例（Claude Code）：
 
 ```bash
-claude mcp add --transport http start-web https://start.chxpro.com/api/mcp --header "Authorization: Bearer <YOUR_MCP_TOKEN>"
+claude mcp add --transport http start-web https://start.xxwee.com/api/mcp --header "Authorization: Bearer <YOUR_MCP_TOKEN>"
 ```
 
 只支持 stdio 的客户端可以用 `mcp-remote` 转一层：
@@ -181,7 +181,7 @@ claude mcp add --transport http start-web https://start.chxpro.com/api/mcp --hea
   "mcpServers": {
     "start-web": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://start.chxpro.com/api/mcp", "--header", "Authorization: Bearer <YOUR_MCP_TOKEN>"]
+      "args": ["-y", "mcp-remote", "https://start.xxwee.com/api/mcp", "--header", "Authorization: Bearer <YOUR_MCP_TOKEN>"]
     }
   }
 }
@@ -196,7 +196,7 @@ claude mcp add --transport http start-web https://start.chxpro.com/api/mcp --hea
 
 [`vercel.json`](vercel.json) 已将 Functions 固定到 `sin1`，并每天北京时间 03:17（UTC 19:17）同步 GitHub Star。Vercel 会用 `CRON_SECRET` 保护 Cron 请求。
 
-当前 Vercel 项目 `start-web` 已关联 GitHub 仓库 `chxcodepro/web-start-v2`，生产分支为 `main`。推送到 `main` 会自动构建，构建成功后更新正式站点 `https://start.chxpro.com`；其他分支使用 Preview 部署，无需再手动运行生产发布命令。
+当前 Vercel 项目 `start-web` 已关联 GitHub 仓库 `chxcodepro/web-start-v2`，生产分支为 `main`。推送到 `main` 会自动构建，构建成功后更新正式站点 `https://start.xxwee.com`；其他分支使用 Preview 部署，无需再手动运行生产发布命令。
 
 自动部署依赖 Vercel 的 GitHub 集成和仓库访问权限。构建失败时先查看 Vercel Deployment 的日志，不要重复运行 CLI 发布；手动部署仅用于明确需要的应急发布。数据库和 OAuth 等凭据继续保存在 Vercel 环境变量中，不写入仓库或 GitHub Actions。
 

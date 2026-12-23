@@ -71,7 +71,7 @@ body[data-mode="running"] .rail i { border-top:2px solid var(--accent); }
 #primary { width:100%; min-height:48px; background:var(--action); color:#fff; margin-top:20px; }
 #status { font-size:15px; color:var(--muted); margin-top:6px; }
 #password { width:100%; padding:0 18px; min-height:50px; margin-top:18px; border:1px solid var(--line); border-radius:var(--button); font:inherit; background:var(--paper); color:var(--ink); }
-#password::placeholder { color:var(--muted); }
+#password::placeholder, #site::placeholder { color:var(--muted); }
 #password:focus { outline:2px solid var(--accent); outline-offset:2px; }
 #password:not([hidden]) + #primary { margin-top:12px; }
 body[data-mode="running"] #primary,body[data-mode="linked"] #primary { background:var(--card); color:var(--accent); border:1px solid var(--line); }

@@ -5,8 +5,10 @@
   const toggle = byId("toggle");
   const password = byId("password");
   const site = byId("site");
-  const savedSite = "webstart-clipboard-site";
+  // 旧版可能自动保存过预填地址。升级后由用户重新选择，避免向默认站点发送数据。
+  const savedSite = "webstart-clipboard-site-v2";
   function hostname(raw) {
+    if (!raw.trim()) throw Error("请填写同步网站");
     const value = raw.trim().replace(/^https:\/\//i, "").replace(/\/(?:clipboard\/?)?$/, "").replace(/:443$/, "");
     if (!value || /[\s\\/:@?#%]/.test(value)) throw Error("同步域名无效");
     let name;
@@ -20,8 +22,17 @@
     site.value = hostname(site.value);
     try { localStorage.setItem(savedSite, site.value); } catch {}
   }
-  try { site.value = hostname(localStorage.getItem(savedSite) || site.value); } catch {}
-  site.onchange = () => { try { rememberSite(); } catch {} };
+  try {
+    localStorage.removeItem("webstart-clipboard-site");
+    const saved = localStorage.getItem(savedSite);
+    if (saved) site.value = hostname(saved);
+  } catch {}
+  site.onchange = () => {
+    try {
+      if (site.value.trim()) rememberSite();
+      else localStorage.removeItem(savedSite);
+    } catch {}
+  };
   site.onkeydown = event => { if (event.key === "Enter") site.blur(); };
   const message = byId("message");
   const actions = {

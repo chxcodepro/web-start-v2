@@ -3,7 +3,7 @@ import { fetchPublicUrl, readLimited } from "@/lib/safe-remote";
 const MAX_HTML_BYTES = 1_500_000;
 const siteHeaders = {
   Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.6",
-  "User-Agent": "Mozilla/5.0 (compatible; StartWebMetadata/1.0; +https://start-web-mocha.vercel.app)"
+  "User-Agent": "Mozilla/5.0 (compatible; StartWebMetadata/1.0; +https://start.xxwee.com)"
 };
 
 function attribute(tag: string, name: string) {
