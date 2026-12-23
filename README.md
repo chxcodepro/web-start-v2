@@ -11,6 +11,7 @@
 - 本地网址优先、搜索提供商补全随后、网络失败时仍保留搜索动作
 - URL / 域名直接打开，方向键、Enter、Escape、Shift + Enter
 - GitHub OAuth 单一管理员登录
+- 私人 [API 管理](#启用-api-卡片) 分页，登录后从顶部钥匙图标进入。卡片可保存名称、API 地址和 API Key，支持搜索、编辑、删除、复制和限时查看密钥
 - GitHub Star 手动同步与 Vercel 每日定时同步
 - GitHub Star 本地分组、自定义名称、备注及公开状态
 - Star 同步后自动补中文备注：英文简介翻译成中文，没有简介的读 README 生成；管理模式的「AI 备注」可以一键补全或批量重新生成，编辑项目时也可以单独让 AI 结合 README 分析
@@ -42,6 +43,12 @@ npm run dev
 3. 填写 `SUPABASE_URL` 与 `SUPABASE_SERVICE_ROLE_KEY`。
 
 `service_role` 只能放在本地 `.env.local` 和 Vercel Environment Variables，绝不能提交或暴露给浏览器。
+
+### 启用 API 卡片
+
+在 Supabase SQL Editor 执行 [005_api_cards.sql](supabase/migrations/005_api_cards.sql)，并完成下方的 GitHub 登录配置。只有当前指定的管理员能打开 `/apis` 和访问 `/api/manage/api-cards`。卡片独立于 AI 渠道、书签和 MCP，保存时不会访问所填地址。
+
+名称和地址与 API Key 分开加密保存。列表不读取 Key，查看或复制时才单独获取。编辑时留空会保留原密钥。请妥善备份 `AUTH_SECRET`，更换或丢失后，原有卡片将无法解密。
 
 ## 2. 配置 GitHub 登录
 

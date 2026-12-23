@@ -10,6 +10,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async jwt({ token, profile }) {
       if (profile?.login) token.login = String(profile.login);
+      // 管理员账号变更后，旧会话也必须失效。
+      if (!token.login || String(token.login).toLowerCase() !== process.env.GITHUB_OWNER_LOGIN?.toLowerCase()) return null;
       return token;
     },
     async session({ session, token }) {

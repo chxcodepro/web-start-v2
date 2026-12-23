@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { seal, unseal } from "@/lib/secret-box";
 import { buildAiConfig, providerPresets, requestAiJson, resolveAiConfig, type AiConfig } from "@/lib/ai";
 import { getSupabaseAdmin, hasDatabaseConfig } from "@/lib/supabase";
 
@@ -48,26 +48,14 @@ type ChannelRow = {
 
 // ---------- 密钥加密 ----------
 
-function secretKey() {
-  const secret = process.env.AUTH_SECRET?.trim();
-  if (!secret) throw new ChannelError("服务端没有配置 AUTH_SECRET，无法加密保存密钥", 503);
-  return createHash("sha256").update(`start-web:ai-channel:${secret}`).digest();
-}
-
 export function encryptSecret(plain: string) {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", secretKey(), iv);
-  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), data.toString("base64url")].join(".");
+  if (!process.env.AUTH_SECRET?.trim()) throw new ChannelError("服务端没有配置 AUTH_SECRET，无法加密保存密钥", 503);
+  return seal("ai-channel", plain);
 }
 
 export function decryptSecret(stored: string) {
-  const [version, iv, tag, data] = stored.split(".");
-  if (version !== "v1" || !iv || !tag || !data) throw new ChannelError("保存的密钥格式不对，请重新填写");
   try {
-    const decipher = createDecipheriv("aes-256-gcm", secretKey(), Buffer.from(iv, "base64url"));
-    decipher.setAuthTag(Buffer.from(tag, "base64url"));
-    return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+    return unseal("ai-channel", stored);
   } catch {
     // AUTH_SECRET 换过之后旧密钥就解不开了
     throw new ChannelError("保存的密钥无法解密（可能更换过 AUTH_SECRET），请重新填写密钥");

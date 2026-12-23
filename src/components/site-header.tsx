@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, Clipboard, Github, Power, UserRound } from "lucide-react";
+import { Bookmark, Clipboard, Github, KeyRound, Power, UserRound } from "lucide-react";
 import { signIn, signOut } from "next-auth/react";
 import { SCROLL_COMPENSATION_EVENT } from "@/lib/scroll-anchor";
 
@@ -43,6 +43,14 @@ export function SiteHeader({ authEnabled }: { authEnabled: boolean }) {
     };
   }, []);
 
+  const account = loggedIn === null
+    ? <span className="dock-button login-dock is-pending" aria-hidden="true" />
+    : loggedIn
+    ? <button type="button" className="dock-button login-dock is-signed-in" aria-label="退出登录" title="退出登录" onClick={() => void signOut({ callbackUrl: "/" })}><Power size={18} aria-hidden="true" /></button>
+    : authEnabled
+    ? <button type="button" className="dock-button login-dock" aria-label="使用 GitHub 登录" title="登录" onClick={() => void signIn("github", { callbackUrl: "/" })}><UserRound size={19} aria-hidden="true" /></button>
+    : <Link href="/login" className="dock-button login-dock" aria-label="登录" title="登录"><UserRound size={19} aria-hidden="true" /></Link>;
+
   return <>
     <header className={`site-header page-shell ${navHidden ? "nav-hidden" : ""}`}>
       <div className="header-inner glass">
@@ -50,15 +58,11 @@ export function SiteHeader({ authEnabled }: { authEnabled: boolean }) {
           <Link href="/" aria-label="书签" title="书签" className={`nav-link icon-only ${pathname === "/" ? "active" : ""}`}><Bookmark size={19} aria-hidden="true" /></Link>
           <Link href="/stars" aria-label="GitHub Star" title="GitHub Star" className={`nav-link icon-only ${pathname.startsWith("/stars") ? "active" : ""}`}><Github size={19} aria-hidden="true" /></Link>
           <Link href="/clipboard" aria-label="剪切板" title="剪切板" className={`nav-link icon-only ${pathname.startsWith("/clipboard") ? "active" : ""}`}><Clipboard size={19} aria-hidden="true" /></Link>
+          {loggedIn && <Link href="/apis" prefetch={false} aria-label="API 管理" title="API 管理" className={`nav-link icon-only ${pathname === "/apis" ? "active" : ""}`}><KeyRound size={19} aria-hidden="true" /></Link>}
         </nav>
       </div>
+      {pathname === "/apis" && account}
     </header>
-    {loggedIn === null
-      ? <span className="dock-button login-dock is-pending" aria-hidden="true" />
-      : loggedIn
-      ? <button type="button" className="dock-button login-dock is-signed-in" aria-label="退出登录" title="退出登录" onClick={() => void signOut({ callbackUrl: "/" })}><Power size={18} aria-hidden="true" /></button>
-      : (authEnabled
-      ? <button type="button" className="dock-button login-dock" aria-label="使用 GitHub 登录" title="登录" onClick={() => void signIn("github", { callbackUrl: "/" })}><UserRound size={19} aria-hidden="true" /></button>
-      : <Link href="/login" className="dock-button login-dock" aria-label="登录" title="登录"><UserRound size={19} aria-hidden="true" /></Link>)}
+    {pathname !== "/apis" && pathname !== "/login" && account}
   </>;
 }
