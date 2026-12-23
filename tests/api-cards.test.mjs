@@ -126,3 +126,34 @@ test("旧卡片可追加、替换、单独移除密钥，列表和写入响应�
   concurrentUpdate = true;
   assert.equal((await call("PATCH", result.data.card)).status, 409);
 });
+
+test("批量保存按卡片去重，区分大小写，去重后再校验数量，超限不部分写入", async t => {
+  globalThis.testCardSession = { user: { login: "owner" } };
+  const tables = { api_cards: [] };
+  const db = createMockDatabase(tables);
+  t.mock.method(globalThis, "fetch", (input, init) => {
+    const request = new Request(input, init);
+    return db(request, new URL(request.url));
+  });
+  const info = { name: "批量", url: "https://fixture.example", action: "create" };
+  const keys = ["  test-batch  ", "test-batch", "Test-batch"].map(apiKey => ({ apiKey }));
+  const { data: { card } } = await call("POST", { ...info, keys });
+  assert.equal(card.keys.length, 2);
+  const reveal = keyId => call("POST", { action: "reveal", id: card.id, keyId });
+  assert.equal((await reveal(card.keys[0].id)).data.apiKey, "test-batch");
+  assert.equal((await reveal(card.keys[1].id)).data.apiKey, "Test-batch");
+  const extra = Array.from({ length: 48 }, (_, i) => ({ apiKey: `batch-extra-${i}` }));
+  const patch = { ...card, keys: [...card.keys, ...keys, ...extra] };
+  const { data: { card: full } } = await call("PATCH", patch);
+  assert.equal(full.keys.length, 50);
+  assert.deepEqual(full.keys.slice(0, 2), card.keys);
+  assert.doesNotMatch(JSON.stringify([full, tables]), /test-batch|batch-extra/i);
+  const before = JSON.stringify(tables);
+  const over = await call("PATCH", { ...full, keys: [...full.keys, { apiKey: "one-too-many" }] });
+  assert.equal(over.status, 400);
+  assert.match(over.data.error, /50/);
+  assert.equal(JSON.stringify(tables), before);
+  const duplicate = await call("PATCH", { ...full, keys: [...full.keys, ...extra] });
+  assert.deepEqual(duplicate.data.card.keys, full.keys);
+  assert.equal((await call("POST", { ...info, keys })).data.card.keys.length, 2);
+});

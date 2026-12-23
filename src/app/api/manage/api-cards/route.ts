@@ -23,12 +23,12 @@ const savedDetails = details.extend({
 const newKey = z.object({ label, apiKey }).strict();
 const keyChange = z.union([keyInfo.extend({ apiKey: apiKey.optional() }).strict(), newKey]);
 const create = details.extend({
-  action: z.literal("create"), apiKey: apiKey.optional(), keys: z.array(newKey).min(1).max(50).optional()
+  action: z.literal("create"), apiKey: apiKey.optional(), keys: z.array(newKey).min(1).max(100).optional()
 });
 const reveal = identifier.extend({ action: z.literal("reveal"), keyId: z.uuid().optional() });
 const update = details.extend({
   ...identifier.shape, apiKey: apiKey.optional(), revision: z.uuid().optional(),
-  keys: z.array(keyChange).min(1).max(50).optional()
+  keys: z.array(keyChange).min(1).max(100).optional()
 });
 const post = z.discriminatedUnion("action", [create, reveal]);
 
@@ -112,9 +112,25 @@ async function handle(request: Request) {
     if (!changes.length) return json({ error: "请添加密钥" }, 400);
     const encrypted: Record<string, string> = {};
     const keys = [];
+    // 输入框已按行去重。仅在有新值时，在服务端与本卡片保留的密钥比对。
+    const seen = new Set<string>();
+    if (changes.some(change => change.apiKey)) {
+      for (const change of changes) {
+        if ("id" in change && !change.apiKey && previous[change.id]) {
+          seen.add(unseal(keyScope(id, change.id), previous[change.id]));
+        }
+      }
+    }
+    const ids = new Set<string>();
     for (const change of changes) {
       const keyId = "id" in change ? change.id : randomUUID();
-      if ("id" in change && (!previous[keyId] || encrypted[keyId])) return json({ error: "密钥无效或重复" }, 400);
+      if ("id" in change && (!previous[keyId] || ids.has(keyId))) return json({ error: "密钥无效或重复" }, 400);
+      ids.add(keyId);
+      if (change.apiKey) {
+        if (seen.has(change.apiKey)) continue;
+        seen.add(change.apiKey);
+      }
+      if (keys.length >= 50) return json({ error: "每张卡片最多保存 50 个密钥" }, 400);
       encrypted[keyId] = change.apiKey ? seal(keyScope(id, keyId), change.apiKey) : previous[keyId];
       keys.push({ id: keyId, label: change.label });
     }

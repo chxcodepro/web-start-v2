@@ -152,13 +152,19 @@ function ApiCard({ card, onEdit }: { card: Card; onEdit: () => void }) {
   </article>;
 }
 
+function parseKeys(text: string) {
+  const lines = text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+  const keys = [...new Set(lines)];
+  return { keys, duplicates: lines.length - keys.length };
+}
+
 function CardDialog({ card, onClose, onSave }: {
   card: Card | null; onClose: () => void; onSave: (id: string, card?: Card) => void;
 }) {
   const { request } = useApiCards();
-  const nextRow = useRef(0);
-  const [rows, setRows] = useState<{ row: string; id?: string; label: string }[]>(() =>
-    card?.keys.map(key => ({ ...key, row: key.id })) ?? [{ row: "0", label: "" }]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const retained = card?.keys.filter(key => !removed.includes(key.id)) ?? [];
+  const [counts, setCounts] = useState({ total: 0, duplicates: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const close = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
@@ -166,12 +172,11 @@ function CardDialog({ card, onClose, onSave }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const values = form.getAll("apiKey");
-    const labels = form.getAll("keyLabel");
-    const keys = rows.map(({ id }, index) => ({
-      id, label: String(labels[index]).trim(), apiKey: String(values[index]).trim() || undefined
-    }));
-    if (keys.some(key => !key.id && !key.apiKey)) { setError("请输入 API Key"); return; }
+    const batch = parseKeys(String(form.get("apiKey"))).keys;
+    if (batch.length > 50) { setError("每张卡片最多保存 50 个密钥"); return; }
+    if (batch.some(key => key.length > 8192)) { setError("单个密钥最多 8192 个字符"); return; }
+    const keys = [...retained, ...batch.map(apiKey => ({ apiKey }))];
+    if (!keys.length) { setError("请至少输入一个密钥"); return; }
     setBusy(true);
     setError("");
     try {
@@ -196,22 +201,44 @@ function CardDialog({ card, onClose, onSave }: {
     <form className="dialog-form" method="post" autoComplete="off" onSubmit={submit}>
       <label>API 名称<input name="name" required maxLength={80} defaultValue={card?.name} placeholder="例如 OpenAI" /></label>
       <label>API 地址<input name="url" type="url" required maxLength={2048} spellCheck={false} defaultValue={card?.url} placeholder="https://api.example.com/v1" /></label>
-      <div className={styles.keyList}>
-        <div className={styles.keyHeading}>API Key
-          {rows.length < 50 && <button type="button" disabled={busy} onClick={() => {
-            const row = String(++nextRow.current);
-            setRows([...rows, { row, label: "" }]);
-          }}><Plus size={16} />添加密钥</button>}
-        </div>
-        {rows.map(({ row, id, label }, index) => <div className={styles.keyInputs} key={row}>
-          <input name="keyLabel" aria-label={`密钥 ${index + 1} 名称`} defaultValue={label} maxLength={40} placeholder="名称（选填）"
-            autoFocus={!id && row !== "0"} />
-          <input name="apiKey" aria-label={`API Key ${index + 1}`} type="password" autoComplete="new-password"
-            required={!id} maxLength={8192} placeholder={id ? "留空保留原密钥" : "输入 API Key"} />
-          {rows.length > 1 && <button type="button" disabled={busy} title="移除密钥" aria-label={`移除密钥 ${index + 1}`}
-            onClick={() => setRows(rows.filter(item => item.row !== row))}><X size={17} /></button>}
-        </div>)}
-      </div>
+      {card && <div className={styles.existing} role="group" aria-label="已有密钥">
+        {card.keys.map(({ id, label }, index) => {
+          const deleted = removed.includes(id);
+          const title = label || `密钥 ${index + 1}`;
+          return <button type="button" key={id} disabled={busy} aria-pressed={deleted}
+            aria-label={`${deleted ? "恢复" : "移除"}密钥 ${index + 1}`} title={deleted ? "恢复密钥" : "移除密钥"}
+            onClick={() => setRemoved(deleted ? removed.filter(item => item !== id) : [...removed, id])}>
+            <span>{title}</span>{deleted ? <Plus size={14} /> : <X size={14} />}
+          </button>;
+        })}
+      </div>}
+      <label>
+        <span className={styles.keyHeading}>{card ? "追加 API Key" : "API Key"}
+          <span role="status">{counts.total > 0 && `${counts.total} 个${counts.duplicates ? ` · 已去重 ${counts.duplicates} 个` : ""}`}</span>
+        </span>
+        <textarea name="apiKey" aria-label="API Key" className={styles.batch} rows={4} wrap="off"
+          autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="每行一个密钥"
+          onPaste={event => {
+            const text = event.clipboardData.getData("text/plain");
+            if (!text) return;
+            event.preventDefault();
+            const field = event.currentTarget;
+            const before = field.value.slice(0, field.selectionStart);
+            const after = field.value.slice(field.selectionEnd);
+            const { keys, duplicates } = parseKeys([before, text, after].join("\n"));
+            field.value = keys.join("\n");
+            const position = parseKeys(before + "\n" + text).keys.join("\n").length;
+            field.setSelectionRange(position, position);
+            setCounts({ total: keys.length, duplicates });
+            setError("");
+          }}
+          onInput={event => {
+            const field = event.currentTarget;
+            const { keys, duplicates } = parseKeys(field.value);
+            setCounts({ total: keys.length, duplicates });
+            setError("");
+          }} />
+      </label>
       {error && <p className="dialog-message" role="alert">{error}</p>}
       <div className="dialog-actions split">
         {card && <button className={styles.remove} type="button" disabled={busy} onClick={remove}><Trash2 size={16} />删除</button>}

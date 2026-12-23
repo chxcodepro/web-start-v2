@@ -57,25 +57,33 @@
 .dialog button:disabled, .card button:disabled { cursor: wait; opacity: .55; }
 .dialog input { min-width: 0; font-size: 16px; }
 .dialog :global(.dialog-actions) { flex-wrap: nowrap; }
-.keyList { display: grid; gap: 9px; min-width: 0; }
-.keyHeading, .keyInputs, .keyList button { display: flex; align-items: center; gap: 8px; }
-.keyHeading { justify-content: space-between; color: #ffffffc7; font-size: 13px; font-weight: 650; }
-.keyList button {
-  justify-content: center;
-  gap: 4px;
-  padding: 0;
-  min-height: 34px;
-  color: #bad7ff;
-  background: transparent;
-  border: none;
-  border-radius: 9px;
+.keyHeading, .existing, .existing button { display: flex; align-items: center; gap: 6px; }
+.keyHeading { justify-content: space-between; }
+.keyHeading span { color: #b9d5f9; font-size: 12px; font-weight: 500; }
+.dialog .batch {
+  min-width: 0;
+  font: 16px/1.6 Consolas, ui-monospace, monospace;
+  -webkit-text-security: disc;
+  scrollbar-width: thin;
+}
+.batch::placeholder { -webkit-text-security: none; font-size: 14px; }
+.existing { flex-wrap: wrap; max-height: 140px; overflow-y: auto; scrollbar-width: thin; }
+.existing button {
+  max-width: 100%;
+  padding: 0 10px;
+  min-height: 35px;
+  color: #d1e5ff;
+  background: #89baff1a;
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
   cursor: pointer;
 }
-.keyHeading button:hover { color: white; }
-.keyInputs input:first-child { flex: 0 0 34%; }
-.keyInputs input[type="password"] { flex: 1; }
-.keyInputs button { flex: 0 0 34px; color: #becbda; }
-.keyInputs button:hover { color: #ffb6ac; background: #ff756621; }
+.existing button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.existing button svg { flex: none; }
+.existing button:hover { background: #89baff30; }
+.existing button[aria-pressed="true"] { color: #ffc1bb; background: #ff756621; }
+.existing button[aria-pressed="true"] span { text-decoration: line-through; }
 .empty {
   display: grid;
   place-items: center;
@@ -175,7 +183,4 @@
   .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .card button { width: 42px; height: 42px; }
   .row .mask { letter-spacing: 1px; }
-  .keyInputs { gap: 5px; }
-  .keyInputs input:first-child { flex-basis: 35%; }
-  .keyInputs input::placeholder { font-size: 13px; }
 }
