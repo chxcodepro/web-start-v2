@@ -130,11 +130,67 @@ try {
   await other.locator('[name="name"]').fill("Updated A");
   await other.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("article", { name: "Updated A" }).waitFor();
+  await page.bringToFront();
+
+  const button = name => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const multi = page.getByRole("article", { name: "Multi" });
+  const key = name => multi.getByRole("group", { name, exact: true });
+  const shot = async name => {
+    if (process.env.SMOKE_SHOTS) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/${name}.png` });
+  };
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async value => { window.copied = value; } } });
+  });
+  await button("添加 API").click();
+  await dialog.locator('[name="name"]').fill("Multi");
+  await dialog.locator('[name="url"]').fill("https://fixture.example/v1");
+  for (const [i, label] of ["生产", "测试", "备用"].entries()) {
+    if (i) await button("添加密钥").click();
+    await dialog.locator('[name="keyLabel"]').nth(i).fill(label);
+    await dialog.locator('[name="apiKey"]').nth(i).fill(`fake-secret-${i}`);
+  }
+  const widths = [1440, 1101, 1100, 1001, 1000, 801, 800, 681, 680, 541, 540, 375, 361, 360, 320];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if ([375, 1440].includes(width)) await shot(`multi-form-${width}`);
+  }
+  await button("保存").click();
+  await multi.waitFor();
+  assert.equal(await key("备用").count(), 0);
+  await button("展开另外 1 个密钥").click();
+  await key("备用").getByRole("button", { name: "查看 API Key" }).click();
+  await key("备用").getByText("fake-secret-2").waitFor();
+  await key("测试").getByRole("button", { name: "复制 API Key" }).click();
+  await page.waitForFunction(() => window.copied === "fake-secret-1");
+  assert.doesNotMatch(await multi.innerText(), /fake-secret/);
+  for (const width of widths.toReversed()) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.ok(await multi.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if ([375, 1440].includes(width)) await shot(`multi-cards-${width}`);
+  }
+  await button("收起密钥").click();
+  await button("编辑 Multi").click();
+  assert.deepEqual(await dialog.locator('[name="apiKey"]').evaluateAll(inputs => inputs.map(i => i.value)), ["", "", ""]);
+  await button("移除密钥 2").click();
+  await dialog.locator('[name="apiKey"]').nth(1).fill("replacement-key");
+  await button("保存").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await key("测试").count(), 0);
+  await key("生产").getByRole("button", { name: "查看 API Key" }).click();
+  await key("生产").getByText("fake-secret-0").waitFor();
+  await key("备用").getByRole("button", { name: "查看 API Key" }).click();
+  await key("备用").getByText("replacement-key").waitFor();
+  assert.equal(await key("生产").getByText("fake-secret-0").count(), 0);
+  await visibility(true);
+  await page.getByText("replacement-key").waitFor({ state: "detached" });
+  await visibility(false);
   await other.getByRole("button", { name: "退出登录" }).click();
   await other.waitForURL(base + "/");
   await page.getByText("已退出登录").waitFor();
   assert.equal(await page.locator("article").count(), 0);
-  console.log("PASS API card navigation, visibility, background refresh, reload and session expiry");
+  console.log("PASS API card navigation, session expiry, multiple keys, responsive layout and cross-tab signout");
 } finally {
   await browser?.close();
   next.kill();

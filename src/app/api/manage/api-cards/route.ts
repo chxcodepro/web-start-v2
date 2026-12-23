@@ -15,9 +15,21 @@ const details = z.object({
   })
 });
 const apiKey = z.string().trim().min(1).max(8192);
-const create = details.extend({ action: z.literal("create"), apiKey });
-const reveal = identifier.extend({ action: z.literal("reveal") });
-const update = details.extend({ ...identifier.shape, apiKey: apiKey.optional() });
+const label = z.string().trim().max(40).default("");
+const keyInfo = identifier.extend({ label });
+const savedDetails = details.extend({
+  keys: z.array(keyInfo).min(1).optional(), revision: z.uuid().optional()
+});
+const newKey = z.object({ label, apiKey }).strict();
+const keyChange = z.union([keyInfo.extend({ apiKey: apiKey.optional() }).strict(), newKey]);
+const create = details.extend({
+  action: z.literal("create"), apiKey: apiKey.optional(), keys: z.array(newKey).min(1).max(50).optional()
+});
+const reveal = identifier.extend({ action: z.literal("reveal"), keyId: z.uuid().optional() });
+const update = details.extend({
+  ...identifier.shape, apiKey: apiKey.optional(), revision: z.uuid().optional(),
+  keys: z.array(keyChange).min(1).max(50).optional()
+});
 const post = z.discriminatedUnion("action", [create, reveal]);
 
 function json(data: unknown, status = 200) {
@@ -30,7 +42,18 @@ function check(error: { code: string } | null) {
 
 function card(row: { id: string; details_encrypted: string }) {
   const plain = unseal(`api-card:${row.id}:details`, row.details_encrypted);
-  return { id: row.id, ...details.parse(JSON.parse(plain)) };
+  const info = savedDetails.parse(JSON.parse(plain));
+  return { id: row.id, ...info, revision: info.revision ?? row.id, keys: info.keys ?? [{ id: row.id, label: "" }] };
+}
+
+// 旧卡片只有一段密文，沿用卡片 ID 作为原密钥的 ID，追加时无需解密原密钥。
+function encryptedKeys(id: string, stored: string): Record<string, string> {
+  if (stored.startsWith("v1.")) return { [id]: stored };
+  return z.record(z.uuid(), z.string()).parse(JSON.parse(stored));
+}
+
+function keyScope(id: string, keyId: string) {
+  return keyId === id ? `api-card:${id}:key` : `api-card:${id}:key:${keyId}`;
 }
 
 async function handle(request: Request) {
@@ -59,18 +82,54 @@ async function handle(request: Request) {
     }
     const input = request.method === "POST" ? post.parse(body) : update.parse(body);
     if ("action" in input && input.action === "reveal") {
-      const { data, error } = await table.select("api_key_encrypted").eq("id", input.id).single();
+      const { data, error } = await table.select("id,details_encrypted,api_key_encrypted").eq("id", input.id).single();
       check(error);
-      return json({ apiKey: unseal(`api-card:${input.id}:key`, data!.api_key_encrypted) });
+      const keyId = input.keyId ?? card(data!).keys[0].id;
+      const encrypted = encryptedKeys(input.id, data!.api_key_encrypted)[keyId];
+      if (!encrypted) return json({ error: "密钥已移除" }, 404);
+      return json({ apiKey: unseal(keyScope(input.id, keyId), encrypted) });
     }
 
-    const id = "id" in input ? input.id : randomUUID();
+    if (input.keys && input.apiKey) return json({ error: "密钥格式有误" }, 400);
+    const editing = "id" in input;
+    const id = editing ? input.id : randomUUID();
+    const conflict = () => json({ error: "卡片已更新，请刷新后再编辑" }, 409);
+    let previous: Record<string, string> = {};
+    let original: string | undefined;
+    let changes: z.infer<typeof keyChange>[] = input.keys ?? [];
+    if (editing) {
+      const { data, error } = await table.select("id,details_encrypted,api_key_encrypted").eq("id", id).single();
+      check(error);
+      const current = card(data!);
+      if ((input.keys || input.revision) && input.revision !== current.revision) return conflict();
+      previous = encryptedKeys(id, data!.api_key_encrypted);
+      original = data!.details_encrypted;
+      // 兼容仍打开着的单密钥页面，旧版编辑只能替换第一项。
+      changes = input.keys ?? current.keys.map((key, i) => ({ ...key, apiKey: i === 0 ? input.apiKey : undefined }));
+    } else if (input.apiKey) {
+      changes = [{ apiKey: input.apiKey, label: "" }];
+    }
+    if (!changes.length) return json({ error: "请添加密钥" }, 400);
+    const encrypted: Record<string, string> = {};
+    const keys = [];
+    for (const change of changes) {
+      const keyId = "id" in change ? change.id : randomUUID();
+      if ("id" in change && (!previous[keyId] || encrypted[keyId])) return json({ error: "密钥无效或重复" }, 400);
+      encrypted[keyId] = change.apiKey ? seal(keyScope(id, keyId), change.apiKey) : previous[keyId];
+      keys.push({ id: keyId, label: change.label });
+    }
+    const info = { name: input.name, url: input.url, keys, revision: randomUUID() };
     const values = {
-      details_encrypted: seal(`api-card:${id}:details`, JSON.stringify({ name: input.name, url: input.url })),
-      ...(input.apiKey && { api_key_encrypted: seal(`api-card:${id}:key`, input.apiKey) })
+      details_encrypted: seal(`api-card:${id}:details`, JSON.stringify(info)),
+      api_key_encrypted: JSON.stringify(encrypted)
     };
-    const query = "id" in input ? table.update(values).eq("id", id) : table.insert({ id, ...values });
+    // 每次保存都会生成新的 IV 和认证标签。只匹配这段前缀，避免多密钥卡片超出请求 URL 长度。
+    const prefix = original?.split(".", 3).join(".").replaceAll("_", "\\_");
+    const query = prefix
+      ? table.update(values).eq("id", id).like("details_encrypted", `${prefix}.%`)
+      : table.insert({ id, ...values });
     const { data, error } = await query.select(columns).single();
+    if (editing && error?.code === "PGRST116") return conflict();
     check(error);
     return json({ card: card(data!) });
   } catch (error) {

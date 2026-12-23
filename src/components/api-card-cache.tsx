@@ -2,7 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-export type Card = { id: string; name: string; url: string };
+export type Card = {
+  id: string; name: string; url: string; revision: string;
+  keys: { id: string; label: string }[];
+};
 const freshness = 60_000;
 const login = "/login?next=/apis";
 const endpoint = "/api/manage/api-cards";

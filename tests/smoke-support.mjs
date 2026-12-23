@@ -35,6 +35,7 @@ function filterRows(rows, params) {
       const [op, ...rest] = expression.split(".");
       const raw = rest.join(".");
       if (op === "eq" && String(row[column]) !== String(parseValue(raw))) return false;
+      if (op === "like" && raw.endsWith("%") && !String(row[column]).startsWith(raw.slice(0, -1).replaceAll("\\_", "_"))) return false;
       if (op === "is" && row[column] !== parseValue(raw)) return false;
       if (op === "in" && !raw.replace(/^\(|\)$/g, "").split(",").map(parseValue).map(String).includes(String(row[column]))) return false;
     }
