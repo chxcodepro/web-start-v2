@@ -3,89 +3,32 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy, Eye, EyeOff, KeyRound, Link2, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ManageDialog } from "@/components/manage-dialog";
+import { errorMessage, useApiCards, type Card } from "@/components/api-card-cache";
 import styles from "./api-cards.module.css";
 
-type Card = { id: string; name: string; url: string };
-const login = "/login?next=/apis";
-
-async function request<T>(method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch("/api/manage/api-cards", {
-    method, signal, cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined
-  });
-  if (response.status === 401) window.location.replace(login);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? "操作失败");
-  return result;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error && !(error instanceof TypeError) ? error.message : "连接失败，请稍后重试";
-}
-
 export function ApiCards() {
-  const [cards, setCards] = useState<Card[] | null>(null);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const { cards, error, query, setQuery, load, resume, saved } = useApiCards();
   const [editing, setEditing] = useState<Card | "new" | null>(null);
   const close = useCallback(() => setEditing(null), []);
 
   useEffect(() => {
-    let controller: AbortController | undefined;
-    function load() {
-      controller?.abort();
-      const current = new AbortController();
-      controller = current;
-      request<{ cards: Card[] }>("GET", undefined, current.signal)
-        .then(result => { if (!current.signal.aborted) { setCards(result.cards); setError(""); } })
-        .catch(error => {
-          if (!current.signal.aborted) {
-            close();
-            setError(errorMessage(error));
-          }
-        });
-    }
-    function lock() {
-      controller?.abort();
-      setCards(null);
-    }
     function onVisibility() {
-      if (document.hidden) lock();
-      else load();
+      if (!document.hidden) resume();
     }
-    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("next-auth") : null;
-    if (channel) channel.onmessage = ({ data }) => {
-      if (data?.data?.trigger === "signout") {
-        lock();
-        close();
-        setQuery("");
-        setError("已退出登录");
-      }
-    };
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) load();
+    }
     load();
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", lock);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
-      controller?.abort();
-      channel?.close();
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", lock);
+      window.removeEventListener("pageshow", onPageShow);
     };
-  }, [close]);
+  }, [load, resume]);
 
   const term = query.trim().toLowerCase();
   const matches = cards?.filter(card => !term || card.name.toLowerCase().includes(term) || card.url.toLowerCase().includes(term));
-  function saved(id: string, card?: Card) {
-    setCards(current => {
-      if (!current) return null;
-      if (!card) return current.filter(item => item.id !== id);
-      return editing === "new" ? [card, ...current] : current.map(item => item.id === id ? card : item);
-    });
-    if (card) setQuery("");
-    close();
-  }
-
   return <main className={`page-shell ${styles.page}`}>
     <div className={styles.toolbar}>
       <h1>API 管理{cards && <span>{cards.length}</span>}</h1>
@@ -97,7 +40,7 @@ export function ApiCards() {
         <button className={styles.add} onClick={() => setEditing("new")}><Plus size={18} />添加 API</button>
       </>}
     </div>
-    {error ? <div className={`glass ${styles.empty}`} role="alert">{error}<button className={styles.add} onClick={() => window.location.reload()}>重试</button></div>
+    {error && !cards ? <div className={`glass ${styles.empty}`} role="alert">{error}<button className={styles.add} onClick={load}>重试</button></div>
       : !cards ? <div className={styles.empty}><LoaderCircle className="spin" aria-label="正在读取" /></div>
       : cards.length === 0 ? <div className={`glass ${styles.empty}`}>
         <KeyRound size={34} aria-hidden="true" />暂无 API
@@ -107,13 +50,13 @@ export function ApiCards() {
       : <div className={styles.grid}>{matches.map(card =>
         <ApiCard key={card.id} card={card} onEdit={() => setEditing(card)} />
       )}</div>}
-    {editing && <div hidden={!cards}>
-      <CardDialog card={editing === "new" ? null : editing} onClose={close} onSave={saved} />
-    </div>}
+    {editing && cards && <CardDialog card={editing === "new" ? null : editing} onClose={close}
+      onSave={(id, card) => { saved(id, card); close(); }} />}
   </main>;
 }
 
 function ApiCard({ card, onEdit }: { card: Card; onEdit: () => void }) {
+  const { request } = useApiCards();
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState<"show" | "copy" | null>(null);
   const [copied, setCopied] = useState<"url" | "key" | null>(null);
@@ -121,6 +64,16 @@ function ApiCard({ card, onEdit }: { card: Card; onEdit: () => void }) {
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!secret && !busy) return;
+    function conceal() {
+      if (!document.hidden) return;
+      pending.current?.abort();
+      setSecret("");
+    }
+    document.addEventListener("visibilitychange", conceal);
+    return () => document.removeEventListener("visibilitychange", conceal);
+  }, [secret, busy]);
   useEffect(() => {
     if (!secret) return;
     const timer = setTimeout(() => setSecret(""), 30000);
@@ -189,6 +142,7 @@ function ApiCard({ card, onEdit }: { card: Card; onEdit: () => void }) {
 function CardDialog({ card, onClose, onSave }: {
   card: Card | null; onClose: () => void; onSave: (id: string, card?: Card) => void;
 }) {
+  const { request } = useApiCards();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const close = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
