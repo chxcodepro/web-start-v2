@@ -10,6 +10,12 @@ const freshness = 60_000;
 const login = "/login?next=/apis";
 const endpoint = "/api/manage/api-cards";
 
+function openChannel(name: string) {
+  // 受限浏览器可能暴露了接口，但在创建频道时拒绝访问。
+  try { return typeof BroadcastChannel === "function" ? new BroadcastChannel(name) : null; }
+  catch { return null; }
+}
+
 export function errorMessage(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError) ? error.message : "连接失败，请稍后重试";
 }
@@ -78,8 +84,8 @@ function useCardCache() {
   }, [clear, load]);
 
   useEffect(() => {
-    const auth = typeof BroadcastChannel === "function" ? new BroadcastChannel("next-auth") : null;
-    const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("start-web:api-cards") : null;
+    const auth = openChannel("next-auth");
+    const changes = openChannel("start-web:api-cards");
     updates.current = changes;
     if (auth) auth.onmessage = ({ data }) => {
       if (data?.data?.trigger === "signout") {

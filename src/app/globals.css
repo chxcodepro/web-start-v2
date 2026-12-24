@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+/* Chromium 80–98 丢弃整个 @layer，包括 Tailwind 的基础重置和 sr-only。 */
+@supports not (selector(:has(*))) {
+  *, *::before, *::after { margin: 0; padding: 0; border: 0 solid; }
+  html { line-height: 1.5; }
+  img, svg { display: block; vertical-align: middle; }
+  img { max-width: 100%; height: auto; }
+  button, input, textarea, select { color: inherit; background: transparent; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+}
+@supports not (inset: 0) {
+  body::before, .manage-dialog-backdrop { top: 0; right: 0; bottom: 0; left: 0; }
+  .clipboard-password-row button, .clipboard-actions button, .nav-link + .nav-link { margin-left: 8px; }
+  .collection-card-link > :first-child, .star-search > svg, .clipboard-actions svg, .clipboard-kicker svg { margin-right: 6px; }
+  .star-download-button, .star-sort select { margin-left: 6px; }
+  .clipboard-actions .clipboard-status { margin-bottom: 8px; }
+  .group-sidebar nav a > svg, .section-count { margin: 0 6px; }
+}
+
 :root {
   --ink: #17211d;
   --muted: #596a62;
@@ -19,7 +37,7 @@
 
 * { box-sizing: border-box; }
 /* overflow-x: clip：侧栏展开时内容区整体右移，不能因此出现横向滚动条 */
-html { min-width: 320px; min-height: 100%; overflow-x: clip; background: #070c0a; scroll-behavior: smooth; overscroll-behavior-y: none; }
+html { min-width: 320px; min-height: 100%; overflow-x: hidden; overflow-x: clip; background: #070c0a; scroll-behavior: smooth; overscroll-behavior-y: none; }
 body {
   min-height: 100vh;
   min-height: 100dvh;
@@ -192,7 +210,7 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
 .group-sidebar nav a.drop-target { color: white; background: rgba(82,151,255,.42); box-shadow: inset 0 0 0 1px rgba(174,211,255,.46), 0 0 18px rgba(71,145,255,.24); }
 /* 侧栏展开时内容区用 transform 右移：不改宽度就不会重新排版，点分组跳转后移开鼠标，位置也不会再变 */
 .group-content { min-width: 0; transition: transform 180ms ease-out; }
-.home-layout:has(.group-sidebar:hover) .group-content, .home-layout:has(.group-sidebar:focus-within) .group-content, .home-layout:has(.group-sidebar.drag-active) .group-content { transform: translateX(124px); }
+.group-sidebar:hover + .group-content, .group-sidebar:focus-within + .group-content, .group-sidebar.drag-active + .group-content { transform: translateX(124px); }
 /* 分组导航展开时，左上角的页面切换面板向上收起让开，导航收回后再落回来（动效和滚动时隐藏一致）；手机上导航是横排的分组条，不会展开，不用让 */
 @media (min-width: 541px) {
   body:has(.group-sidebar:is(:hover, :focus-within, .drag-active)) .site-header:not(:focus-within) { transform: translateY(calc(-100% - 24px)); opacity: 0; }
@@ -215,7 +233,7 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
 .bookmark-favicon-image.is-loaded { opacity: 1; }
 .card-copy { min-width: 0; flex: 1; overflow: hidden; }
 .card-title { display: block; margin: 0; color: rgba(255,255,255,.94); text-shadow: 0 1px 5px rgba(0,0,0,.46); font-size: 14px; font-weight: 760; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-title-text { display: inline-block; min-width: max-content; }
+.card-title.is-overflowing .card-title-text { display: inline-block; min-width: max-content; }
 .card-title.is-overflowing { text-overflow: clip; }
 .card-title.is-overflowing .card-title-text { animation: bookmark-title-scroll var(--title-scroll-duration, 2.4s) ease-in-out .28s infinite alternate; }
 @keyframes bookmark-title-scroll { to { transform: translateX(calc(-1 * var(--title-overflow, 0px))); } }
@@ -383,13 +401,13 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
 .add-bookmark-card:active { transform: scale(.98); }
 
 /* Password-scoped synchronized clipboard */
-.clipboard-page { min-height: calc(100vh - 78px); padding: 36px 0 64px; display: grid; place-items: center; }
+.clipboard-page { min-height: calc(100vh - 78px); padding: 36px 0 64px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
 .clipboard-unlock, .clipboard-card { width: min(820px, 100%); border-color: rgba(255,255,255,.2); color: rgba(255,255,255,.94); background: linear-gradient(145deg, rgba(37,45,57,.58), rgba(13,18,25,.5)); box-shadow: 0 30px 80px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.1); }
 .clipboard-unlock { width: min(520px, 100%); padding: 34px; border-radius: 26px; text-align: center; }
 .clipboard-icon { width: 58px; height: 58px; margin: 0 auto 17px; display: grid; place-items: center; border-radius: 18px; color: #dcecff; background: rgba(111,170,255,.18); box-shadow: inset 0 0 0 1px rgba(170,208,255,.2), 0 0 28px rgba(74,157,255,.12); }
 .clipboard-unlock h1, .clipboard-heading h1 { margin: 0; letter-spacing: -.04em; }
-.clipboard-unlock > p { margin: 9px 0 24px; color: rgba(255,255,255,.65); font-size: 14px; }
-.clipboard-unlock form { display: grid; gap: 8px; text-align: left; }
+.clipboard-unlock h1 { margin-bottom: 24px; }
+.clipboard-unlock form { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; text-align: left; }
 .clipboard-unlock form > label { color: rgba(255,255,255,.72); font-size: 13px; }
 .clipboard-password-row { display: flex; gap: 8px; }
 .clipboard-password-row input { min-width: 0; flex: 1; min-height: 48px; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 0 14px; outline: none; color: white; background: rgba(4,9,15,.38); }
@@ -601,12 +619,12 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
   .group-sidebar:hover, .group-sidebar:focus-within, .group-sidebar.drag-active { width: 148px; }
   .group-sidebar nav a { min-height: 42px; font-size: 13px; }
   .group-sidebar:hover nav a > span, .group-sidebar:focus-within nav a > span, .group-sidebar.drag-active nav a > span { max-width: 112px; }
-  .home-layout:has(.group-sidebar:hover) .group-content, .home-layout:has(.group-sidebar:focus-within) .group-content, .home-layout:has(.group-sidebar.drag-active) .group-content { transform: translateX(134px); }
+  .group-sidebar:hover + .group-content, .group-sidebar:focus-within + .group-content, .group-sidebar.drag-active + .group-content { transform: translateX(134px); }
 }
 
 @media (max-width: 1100px) {
   .bookmark-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .star-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .star-grid { grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); }
 }
 @media (max-width: 800px) {
   .page-shell { width: min(100% - 22px, 1180px); }
@@ -619,7 +637,6 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
   .star-toolbar { flex-wrap: wrap; }
   .star-search { width: 100%; max-width: none; }
   .star-sort { flex: 1; }
-  .star-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .manage-layout { grid-template-columns: 1fr; }
   .manage-aside { position: static; }
 }
@@ -635,14 +652,14 @@ kbd { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.55); b
   .group-sidebar nav { height: auto; min-height: auto; display: flex; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; opacity: 1; pointer-events: auto; }
   .group-sidebar nav a { flex: 0 0 auto; justify-content: flex-start; padding: 0 12px; }
   .group-sidebar nav a > span { max-width: 150px; opacity: 1; }
-  .home-layout:has(.group-sidebar:hover) .group-content, .home-layout:has(.group-sidebar:focus-within) .group-content, .home-layout:has(.group-sidebar.drag-active) .group-content { transform: none; }
+  .group-sidebar:hover + .group-content, .group-sidebar:focus-within + .group-content, .group-sidebar.drag-active + .group-content { transform: none; }
   /* 手机上分组栏吸在页面顶部（top 96px，约 58px 高），跳转后分组标题要露在它下面 */
   .group-content .section { scroll-margin-top: 168px; }
   :root { --dock-inset: 12px; }
   .star-toolbar { padding: 12px 0 24px; align-items: stretch; }
   .star-search { width: 100%; }
   .star-sync-button { min-width: 48px; padding: 0 13px; }
-  .star-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .star-grid { grid-template-columns: minmax(0, 1fr); }
   .footer { flex-direction: column; }
   .manage-shell { padding-top: 48px; }
   .manage-title { align-items: start; }

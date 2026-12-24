@@ -96,7 +96,7 @@ function updatedLabel(value: string | null | undefined) {
 }
 
 function repositoryName(fullName: string) {
-  return fullName.split("/").filter(Boolean).at(-1) ?? fullName;
+  return fullName.split("/").filter(Boolean).pop() ?? fullName;
 }
 
 function fileSizeLabel(size: number | null) {
@@ -112,7 +112,7 @@ function startTitleScroll(event: ReactMouseEvent<HTMLElement>) {
   if (!title) return;
   const text = title.firstElementChild as HTMLElement | null;
   if (!text) return;
-  const overflow = Math.ceil(text.scrollWidth - title.clientWidth);
+  const overflow = Math.ceil(title.scrollWidth - title.clientWidth);
   if (overflow <= 1) return;
   title.style.setProperty("--title-overflow", `${overflow}px`);
   title.style.setProperty("--title-scroll-duration", `${Math.max(2.4, overflow / 28).toFixed(2)}s`);

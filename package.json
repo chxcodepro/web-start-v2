@@ -2,6 +2,7 @@
   "name": "start-page",
   "version": "0.1.0",
   "private": true,
+  "browserslist": ["Chrome >= 80", "Edge >= 80", "Firefox >= 111", "Safari >= 16.4"],
   "scripts": {
     "dev": "next dev",
     "build": "next build",

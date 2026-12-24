@@ -15,7 +15,14 @@ export function SiteHeader({ authEnabled }: { authEnabled: boolean }) {
 
   useEffect(() => {
     if (!authEnabled) return;
-    fetch("/api/auth/session", { signal: AbortSignal.timeout(8000) }).then((response) => response.json()).then((session) => setLoggedIn(Boolean(session?.user))).catch(() => setLoggedIn(false));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    fetch("/api/auth/session", { signal: controller.signal })
+      .then((response) => response.json())
+      .then((session) => setLoggedIn(Boolean(session?.user)))
+      .catch(() => setLoggedIn(false))
+      .finally(() => window.clearTimeout(timer));
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [authEnabled]);
 
   useEffect(() => {

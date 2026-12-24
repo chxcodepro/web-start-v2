@@ -34,9 +34,13 @@ export function BackgroundLoader() {
       loading = true;
       try {
         for (let attempt = 0; attempt < 3 && !controller.signal.aborted; attempt += 1) {
+          const request = new AbortController();
+          const cancel = () => request.abort();
+          const deadline = window.setTimeout(cancel, 12000);
+          controller.signal.addEventListener("abort", cancel, { once: true });
           try {
             const response = await fetch(endpoint, {
-              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+              signal: request.signal,
               cache: attempt ? "reload" : "default"
             });
             if (!response.ok) throw new Error("Background unavailable");
@@ -56,6 +60,9 @@ export function BackgroundLoader() {
                 controller.signal.addEventListener("abort", finish, { once: true });
               });
             }
+          } finally {
+            window.clearTimeout(deadline);
+            controller.signal.removeEventListener("abort", cancel);
           }
         }
       } finally {

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Bookmark, Globe2, Search } from "lucide-react";
 import { BookmarkFavicon } from "@/components/bookmark-favicon";
+import { readPreference, savePreference } from "@/lib/browser-storage";
 
 type Engine = "bing" | "google";
 type LocalItem = { title: string; url: string; group: string; tags: string[] };
@@ -56,7 +57,7 @@ export function SmartSearch({ bookmarks: bookmarkSource }: { bookmarks: Promise<
   }, [bookmarkSource]);
 
   useEffect(() => {
-    const saved = localStorage.getItem("start-page-search-engine");
+    const saved = readPreference("start-page-search-engine");
     if (saved === "google" || saved === "bing") window.setTimeout(() => setEngine(saved), 0);
   }, []);
 
@@ -111,7 +112,7 @@ export function SmartSearch({ bookmarks: bookmarkSource }: { bookmarks: Promise<
     if (value !== engine) {
       setEngine(value);
       setRemote([]);
-      localStorage.setItem("start-page-search-engine", value);
+      savePreference("start-page-search-engine", value);
     }
     if (focusInput) { setOpen(true); inputRef.current?.focus(); }
   }
