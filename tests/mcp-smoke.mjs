@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DATABASE_HOST, createMockDatabase, setupHooks } from "./smoke-support.mjs";
 
-setupHooks();
+setupHooks({ simulateWarmCache: true });
 process.env.GITHUB_TOKEN = "github_smoke";
 process.env.MCP_TOKEN = "mcp-smoke-token";
 for (const key of ["AI_BASE_URL", "AI_API_KEY", "AI_PROVIDER", "AI_MODEL"]) delete process.env[key];
@@ -112,11 +112,29 @@ assert.equal(unstarred.isError, false, unstarred.text);
 assert.equal(githubStarred.has("acme/old-tool"), false);
 assert.equal(tables.github_stars.find((row) => row.full_name === "acme/old-tool").is_active, false);
 
+// 同时预热首页和 MCP 的访客、管理员视图，每次写入后只读一次，不重试。
+const { loadBookmarkCollection } = await import("../src/lib/data.ts");
+async function assertBookmarkViews(expectedTitle, expectedGroup, isPublic = true) {
+  for (const owner of [false, true]) {
+    const visible = expectedTitle && (owner || isPublic);
+    const expected = visible ? [[expectedTitle, expectedGroup]] : [];
+    const page = await loadBookmarkCollection(owner);
+    assert.equal(page.status, "ready");
+    assert.deepEqual(page.groups.flatMap(group => group.items
+      .filter(item => item.url === "https://www.example.org/docs/")
+      .map(item => [item.title, group.name])), expected);
+    const result = await rpc("tools/call", { name: "list_bookmarks", arguments: { query: "example.org" } }, owner ? process.env.MCP_TOKEN : undefined);
+    const items = JSON.parse(result.body.result.content[0].text).items;
+    assert.deepEqual(items.map(item => [item.title, item.group]), expected);
+  }
+}
+await assertBookmarkViews(null);
 // 书签：标题抓不到时用域名，重复网址拦下，修改、删除
 const added = await tool("add_bookmark", { url: "https://www.example.org/docs/", group: "文档" });
 assert.equal(added.isError, false, added.text);
 assert.equal(added.data.added.title, "example.org");
 assert.equal(added.data.createdGroup, "文档");
+await assertBookmarkViews("example.org", "文档");
 assert.match((await tool("add_bookmark", { url: "https://example.org/docs", group: "开发" })).text, /已经收藏过/);
 assert.match((await tool("add_bookmark", { url: "javascript:alert(1)", group: "开发" })).text, /http/);
 
@@ -125,9 +143,13 @@ assert.equal(edited.isError, false, edited.text);
 const bookmark = tables.bookmarks.find((row) => row.url === "https://www.example.org/docs/");
 assert.equal(bookmark.title, "示例文档");
 assert.equal(bookmark.group_id, devGroup.id);
+await assertBookmarkViews("示例文档", "开发");
+assert.equal((await tool("update_bookmark", { bookmark: bookmark.id, isPublic: false })).isError, false);
+await assertBookmarkViews("示例文档", "开发", false);
 
 assert.equal((await tool("delete_bookmark", { bookmark: "示例文档" })).isError, false);
 assert.equal(tables.bookmarks.some((row) => row.title === "示例文档"), false);
+await assertBookmarkViews(null);
 assert.match((await tool("delete_bookmark", { bookmark: "不存在" })).text, /没有找到书签/);
 
 // 分组

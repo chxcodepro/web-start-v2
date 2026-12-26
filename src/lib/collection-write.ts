@@ -21,8 +21,9 @@ function db() {
   return getSupabaseAdmin();
 }
 
-const cacheTag = (kind: GroupKind) => (kind === "bookmark" ? "bookmarks" : "github-stars");
-const refresh = (kind: GroupKind) => revalidateTag(cacheTag(kind), "max");
+function refreshStars() {
+  revalidateTag("github-stars", "max");
+}
 
 type GroupRow = { id: string; name: string };
 
@@ -70,7 +71,7 @@ async function nextSortOrder(table: "bookmarks" | "github_stars", groupId: strin
 
 export async function createGroup(kind: GroupKind, name: string) {
   const group = await insertGroup(kind, name);
-  refresh(kind);
+  if (kind === "github") refreshStars();
   return { created: group };
 }
 
@@ -83,7 +84,7 @@ export async function renameGroup(kind: GroupKind, ref: string, newName: string)
   if (clash && clash.id !== group.id) throw new WriteError(`已经有名为「${name}」的分组`);
   const { error } = await db().from("groups").update({ name }).eq("id", group.id).eq("kind", kind);
   if (error) throw error;
-  refresh(kind);
+  if (kind === "github") refreshStars();
   return { renamed: { id: group.id, from: group.name, to: name } };
 }
 
@@ -98,7 +99,7 @@ export async function reorderGroupList(kind: GroupKind, wanted: string[], placem
     const results = await Promise.all(changed.map(({ group, index }) => db().from("groups").update({ sort_order: index }).eq("id", group.id).eq("kind", kind)));
     const failed = results.find((result) => result.error)?.error;
     if (failed) throw failed;
-    refresh(kind);
+    if (kind === "github") refreshStars();
   }
   return { order: order.map((group) => group.name), changed: changed.length, ...(duplicated.length ? { ignoredDuplicates: duplicated } : {}) };
 }
@@ -193,14 +194,14 @@ export async function starRepo(input: StarInput) {
     if (!wasActive) await setGithubStar(repo.full_name, false).catch(() => undefined);
     throw error ?? new WriteError("保存失败");
   }
-  refresh("github");
+  refreshStars();
 
   // 没给备注时，和同步一样补备注：英文简介翻译，没有简介的读 README 生成；AI 没配置或失败都不影响结果
   let note: string | null = input.note?.trim() || existing?.note || null;
   if (!note) {
     const result = await translateStarNotes({ budgetMs: 20_000 }).catch(() => null);
     if (result?.translated) {
-      refresh("github");
+      refreshStars();
       const { data } = await db().from("github_stars").select("note").eq("id", saved.id).maybeSingle();
       note = (data as { note: string | null } | null)?.note ?? null;
     }
@@ -225,7 +226,7 @@ export async function unstarRepo(ref: string) {
     await setGithubStar(star.full_name, true).catch(() => undefined);
     throw error;
   }
-  refresh("github");
+  refreshStars();
   return { unstarred: star.full_name };
 }
 
@@ -252,7 +253,7 @@ export async function updateStar(input: StarUpdate) {
   if (!Object.keys(values).length) return { updated: star.full_name, changed: [] as string[], group: groupName };
   const { error } = await db().from("github_stars").update(values).eq("id", star.id);
   if (error) throw error;
-  refresh("github");
+  refreshStars();
   return { updated: star.full_name, changed: Object.keys(values).filter((key) => key !== "sort_order"), group: groupName, createdGroup };
 }
 
@@ -328,7 +329,6 @@ export async function addBookmark(input: BookmarkInput) {
     sort_order: await nextSortOrder("bookmarks", group.id)
   }).select("id, title, url").single();
   if (error) throw error;
-  refresh("bookmark");
   return { added: data, group: group.name, createdGroup: created ? group.name : undefined };
 }
 
@@ -360,7 +360,6 @@ export async function updateBookmark(input: BookmarkUpdate) {
   if (!Object.keys(values).length) return { updated: row.title, changed: [] as string[], group: groupName };
   const { error } = await db().from("bookmarks").update(values).eq("id", row.id);
   if (error) throw error;
-  refresh("bookmark");
   return { updated: row.title, changed: Object.keys(values).filter((key) => key !== "sort_order"), group: groupName, createdGroup };
 }
 
@@ -368,7 +367,6 @@ export async function deleteBookmark(ref: string) {
   const row = await requireBookmark(ref);
   const { error } = await db().from("bookmarks").delete().eq("id", row.id);
   if (error) throw error;
-  refresh("bookmark");
   return { deleted: { title: row.title, url: row.url } };
 }
 
@@ -405,7 +403,7 @@ export async function moveItems(kind: GroupKind, refs: string[], groupRef: strin
     if (kind === "github") query = query.eq("is_active", true);
     const { error } = await query;
     if (error) throw error;
-    refresh(kind);
+    if (kind === "github") refreshStars();
   }
   return { moved: names, group: group?.name ?? UNGROUPED, createdGroup: created ? group?.name : undefined, notFound: missing };
 }

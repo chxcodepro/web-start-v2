@@ -5,10 +5,22 @@ import { registerHooks } from "node:module";
 
 export const DATABASE_HOST = "db.smoke.test";
 
-export function setupHooks() {
+export function setupHooks({ simulateWarmCache = false } = {}) {
   const source = new URL("../src/", import.meta.url);
-  // next/cache 在路由之外没有请求上下文，换成直通的桩；其余 next 子模块补上 .js 扩展名
-  const cacheStub = `data:text/javascript,${encodeURIComponent("export const revalidated = globalThis.__revalidated ??= []; export function revalidateTag(tag) { revalidated.push(tag); } export function unstable_cache(fn) { return fn; }")}`;
+  // 模拟后台更新结束前的旧快照，避免直通桩掩盖写入后第一次读取过期的问题。
+  const cacheStub = `data:text/javascript,${encodeURIComponent(`
+    export const revalidated = globalThis.__revalidated ??= [];
+    export function revalidateTag(tag) { revalidated.push(tag); }
+    export function unstable_cache(fn) {
+      if (!${simulateWarmCache}) return fn;
+      const snapshots = new Map();
+      return async (...args) => {
+        const key = JSON.stringify(args);
+        if (!snapshots.has(key)) snapshots.set(key, await fn(...args));
+        return snapshots.get(key);
+      };
+    }
+  `)}`;
   registerHooks({
     resolve(specifier, context, nextResolve) {
       if (specifier.startsWith("@/")) return nextResolve(new URL(`${specifier.slice(2)}.ts`, source).href, context);

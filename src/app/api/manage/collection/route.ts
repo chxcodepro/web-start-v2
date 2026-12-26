@@ -67,10 +67,6 @@ class RequestError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
 
-function cacheTag(value: "bookmark" | "github") {
-  return value === "bookmark" ? "bookmarks" : "github-stars";
-}
-
 async function assertGroup(groupId: string, expectedKind: "bookmark" | "github") {
   const { data, error } = await getSupabaseAdmin().from("groups").select("id").eq("id", groupId).eq("kind", expectedKind).maybeSingle();
   if (error) throw error;
@@ -94,7 +90,7 @@ export async function POST(request: NextRequest) {
       if (countError) throw countError;
       const { data: created, error } = await db.from("groups").insert({ kind: body.kind, name: body.name, sort_order: count ?? 0, is_public: true }).select("id, name, is_public").single();
       if (error) throw error;
-      revalidateTag(cacheTag(body.kind), "max");
+      if (body.kind === "github") revalidateTag("github-stars", "max");
       return NextResponse.json({ ok: true, group: { id: created.id, name: created.name, isPublic: created.is_public } });
     } else {
       await assertGroup(body.groupId, "bookmark");
@@ -111,7 +107,6 @@ export async function POST(request: NextRequest) {
         sort_order: count ?? 0
       }).select("id, group_id, title, url, description, favicon_url, tags, is_public").single();
       if (error) throw error;
-      revalidateTag("bookmarks", "max");
       return NextResponse.json({
         ok: true,
         bookmark: {
@@ -140,7 +135,7 @@ export async function PATCH(request: NextRequest) {
     if (body.entity === "group") {
       const { error } = await db.from("groups").update({ name: body.name }).eq("id", body.id).eq("kind", body.kind);
       if (error) throw error;
-      revalidateTag(cacheTag(body.kind), "max");
+      if (body.kind === "github") revalidateTag("github-stars", "max");
     } else if (body.entity === "bookmark") {
       await assertGroup(body.groupId, "bookmark");
       const { error } = await db.from("bookmarks").update({
@@ -153,7 +148,6 @@ export async function PATCH(request: NextRequest) {
         is_public: body.isPublic
       }).eq("id", body.id);
       if (error) throw error;
-      revalidateTag("bookmarks", "max");
     } else if (body.entity === "star") {
       if (body.groupId) await assertGroup(body.groupId, "github");
       const { error } = await db.from("github_stars").update({
@@ -171,7 +165,7 @@ export async function PATCH(request: NextRequest) {
       const table = body.kind === "bookmark" ? "bookmarks" : "github_stars";
       const { error } = await db.from(table).update({ group_id: body.groupId }).in("id", body.ids);
       if (error) throw error;
-      revalidateTag(cacheTag(body.kind), "max");
+      if (body.kind === "github") revalidateTag("github-stars", "max");
     }
 
     return NextResponse.json({ ok: true });
@@ -189,7 +183,6 @@ export async function DELETE(request: NextRequest) {
     if (body.entity === "bookmark") {
       const { error } = await db.from("bookmarks").delete().eq("id", body.id);
       if (error) throw error;
-      revalidateTag("bookmarks", "max");
     } else {
       const itemTable = body.kind === "bookmark" ? "bookmarks" : "github_stars";
       const { count, error: countError } = await db.from(itemTable).select("id", { count: "exact", head: true }).eq("group_id", body.id);
@@ -197,7 +190,7 @@ export async function DELETE(request: NextRequest) {
       if ((count ?? 0) > 0) throw new RequestError("请先移动或删除分组中的内容", 409);
       const { error } = await db.from("groups").delete().eq("id", body.id).eq("kind", body.kind);
       if (error) throw error;
-      revalidateTag(cacheTag(body.kind), "max");
+      if (body.kind === "github") revalidateTag("github-stars", "max");
     }
 
     return NextResponse.json({ ok: true });

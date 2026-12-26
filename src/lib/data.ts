@@ -40,13 +40,13 @@ async function queryStars(includePrivate = false): Promise<GithubGroup[]> {
   return mappedGroups;
 }
 
-const loadBookmarks = unstable_cache(queryBookmarks, ["bookmarks"], { tags: ["bookmarks"], revalidate: 300 });
 // v3：Star 数据新增 topics 字段，换键避免读到缺字段的旧缓存
 const loadStars = unstable_cache(queryStars, ["github-stars-v3"], { tags: ["github-stars"], revalidate: 300 });
 
 export async function getBookmarkGroups(includePrivate = false) {
   if (!hasDatabaseConfig()) return demoBookmarkGroups;
-  return loadBookmarks(includePrivate);
+  // 首页和 MCP 必须在写入后的首次请求就读到新数据，书签不跨请求复用快照。
+  return queryBookmarks(includePrivate);
 }
 
 export async function getGithubGroups(includePrivate = false) {

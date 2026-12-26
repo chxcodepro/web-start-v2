@@ -37,14 +37,14 @@ export async function POST(request: NextRequest) {
       const results = await Promise.all(body.orders.flatMap((order) => order.ids.map((id, sort_order) => db.from(table).update({ sort_order }).eq("id", id))));
       const failed = results.find((result) => result.error)?.error;
       if (failed) throw failed;
-      revalidateTag(body.kind === "github" ? "github-stars" : "bookmarks", "max");
+      if (body.kind === "github") revalidateTag("github-stars", "max");
       return NextResponse.json({ ok: true });
     }
 
     const results = await Promise.all(body.ids.map((id, sort_order) => db.from(body.entity).update({ sort_order }).eq("id", id)));
     const failed = results.find((result) => result.error)?.error;
     if (failed) throw failed;
-    revalidateTag(body.entity === "github_stars" ? "github-stars" : "bookmarks", "max");
+    if (body.entity !== "bookmarks") revalidateTag("github-stars", "max");
     return NextResponse.json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "排序保存失败";
