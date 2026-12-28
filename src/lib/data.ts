@@ -51,7 +51,8 @@ export async function getBookmarkGroups(includePrivate = false) {
 
 export async function getGithubGroups(includePrivate = false) {
   if (!hasDatabaseConfig()) return demoGithubGroups;
-  return loadStars(includePrivate);
+  // 管理员刚同步或调整顺序后，MCP 和管理页都需要立即看到变更。
+  return includePrivate ? queryStars(true) : loadStars(false);
 }
 
 export type CollectionResult<T> = { status: "ready"; groups: T[] } | { status: "unavailable" };

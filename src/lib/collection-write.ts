@@ -407,3 +407,36 @@ export async function moveItems(kind: GroupKind, refs: string[], groupRef: strin
   }
   return { moved: names, group: group?.name ?? UNGROUPED, createdGroup: created ? group?.name : undefined, notFound: missing };
 }
+
+export async function reorderItems(kind: GroupKind, ref: string, order: string[], placement: GroupPlacement = "start") {
+  const { group } = await resolveGroup(kind, ref, false);
+  const table = kind === "github" ? "github_stars" : "bookmarks";
+  const scope = group?.id ?? null;
+  let q = db().from(table).select(kind === "github" ? "id,full_name,sort_order" : "id,title,url,group_id,sort_order");
+  q = scope ? q.eq("group_id",scope) : q.is("group_id",null);
+  if (kind === "github") q = q.eq("is_active",true);
+  const { data,error } = await q.order("sort_order").limit(501);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as (BookmarkRow & { full_name:string; sort_order:number })[];
+  if (rows.length > 500) throw new WriteError("分组超过 500 项，未排序");
+  const chosen = new Set<string>();
+  for (const value of order) {
+    const item = kind === "github" ? rows.find(r => r.id === value || r.full_name.toLowerCase() === repoKey(value)) : pickBookmark(rows,value);
+    if (!item || chosen.has(item.id)) throw new WriteError("存在重复条目或条目不在该分组，未排序");
+    chosen.add(item.id);
+  }
+  const rest = rows.filter(r => !chosen.has(r.id)).map(r => r.id);
+  const ids = placement === "end" ? [...rest,...chosen] : [...chosen,...rest];
+  const before = new Map(rows.map(r => [r.id,r.sort_order]));
+  const changes = ids.map((id,i) => ({id,i})).filter(({id,i}) => before.get(id) !== i);
+  for (let offset = 0; offset < changes.length; offset += 12) {
+    const results = await Promise.all(changes.slice(offset,offset+12).map(({id,i}) => {
+      let update = db().from(table).update({sort_order:i}).eq("id",id).eq("sort_order",before.get(id)!);
+      update = scope ? update.eq("group_id",scope) : update.is("group_id",null);
+      return update.select("id").single();
+    }));
+    if (results.some(r => r.error || !r.data)) throw new WriteError("排序未全部完成，请刷新后重试");
+  }
+  if (kind === "github") revalidateTag("github-stars",{expire:0});
+  return {group:group?.name ?? UNGROUPED,changed:changes.length,order:ids};
+}

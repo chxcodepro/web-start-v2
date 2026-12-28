@@ -4,22 +4,7 @@ import { isAuthConfigured, requireOwner } from "@/lib/owner";
 import { seal, unseal } from "@/lib/secret-box";
 import { getSupabaseAdmin, hasDatabaseConfig } from "@/lib/supabase";
 
-const identifier = z.object({ id: z.uuid().toLowerCase() });
-const details = z.object({
-  name: z.string().trim().min(1).max(80),
-  url: z.string().trim().max(2048).regex(/^https?:\/\//i).refine(value => {
-    try {
-      const url = new URL(value);
-      return !url.username && !url.password && !/\s/.test(value);
-    } catch { return false; }
-  })
-});
-const apiKey = z.string().trim().min(1).max(8192);
-const label = z.string().trim().max(40).default("");
-const keyInfo = identifier.extend({ label });
-const savedDetails = details.extend({
-  keys: z.array(keyInfo).min(1).optional(), revision: z.uuid().optional()
-});
+import { identifier, details, apiKey, label, keyInfo, card, encryptedKeys, keyScope } from "@/lib/api-card-format";
 const newKey = z.object({ label, apiKey }).strict();
 const keyChange = z.union([keyInfo.extend({ apiKey: apiKey.optional() }).strict(), newKey]);
 const create = details.extend({
@@ -38,22 +23,6 @@ function json(data: unknown, status = 200) {
 
 function check(error: { code: string } | null) {
   if (error) throw error;
-}
-
-function card(row: { id: string; details_encrypted: string }) {
-  const plain = unseal(`api-card:${row.id}:details`, row.details_encrypted);
-  const info = savedDetails.parse(JSON.parse(plain));
-  return { id: row.id, ...info, revision: info.revision ?? row.id, keys: info.keys ?? [{ id: row.id, label: "" }] };
-}
-
-// 旧卡片只有一段密文，沿用卡片 ID 作为原密钥的 ID，追加时无需解密原密钥。
-function encryptedKeys(id: string, stored: string): Record<string, string> {
-  if (stored.startsWith("v1.")) return { [id]: stored };
-  return z.record(z.uuid(), z.string()).parse(JSON.parse(stored));
-}
-
-function keyScope(id: string, keyId: string) {
-  return keyId === id ? `api-card:${id}:key` : `api-card:${id}:key:${keyId}`;
 }
 
 async function handle(request: Request) {

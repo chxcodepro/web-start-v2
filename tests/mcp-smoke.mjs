@@ -16,7 +16,7 @@ const tables = {
     { id: randomUUID(), kind: "github", name: "AI 工具", sort_order: 0, is_public: true }
   ],
   bookmarks: [],
-  github_stars: []
+  api_cards: [], github_stars: []
 };
 const [devGroup, aiGroup] = tables.groups;
 tables.bookmarks.push({ id: randomUUID(), group_id: devGroup.id, title: "MDN", url: "https://developer.mozilla.org/", description: null, favicon_url: null, tags: [], sort_order: 0, is_public: true });
@@ -28,6 +28,8 @@ const githubRepos = { "acme/new-agent": { id: 42, full_name: "acme/new-agent", h
 const database = createMockDatabase(tables);
 
 function github(request, url) {
+  if (url.pathname === "/user/starred") return Response.json([]);
+  if (url.pathname === "/repos/acme/new-agent/releases") return Response.json([{id:21,tag_name:"v1",assets:[],draft:false}]);
   const starred = url.pathname.match(/^\/user\/starred\/(.+)$/);
   if (starred) {
     if (request.method === "PUT") githubStarred.add(starred[1]);
@@ -84,9 +86,26 @@ const anonymousWrite = await rpc("tools/call", { name: "add_bookmark", arguments
 assert.ok(anonymousWrite.body.error || anonymousWrite.body.result?.isError, "访客调用写入工具会失败");
 assert.equal(tables.bookmarks.length, 1);
 
+for (const name of ["list_api_cards","get_star_releases","sync_stars","reorder_items","generate_star_notes"]) assert.ok(toolNames(owner).includes(name));
+assert.deepEqual((await tool("list_api_cards",{})).data,[]);
+assert.equal((await tool("get_star_releases",{repo:"unseen/project"})).isError,true);
+assert.equal((await tool("generate_star_notes",{mode:"regenerate",repos:["acme/old-tool"]})).isError,true);
+assert.equal((await tool("generate_star_notes",{mode:"fill",repos:["acme/old-tool"]})).isError,true);
+const second = { ...tables.bookmarks[0], id:randomUUID(),title:"other",url:"https://fixture.example/",sort_order:1 };
+tables.bookmarks.push(second);
+const reorder = order => tool("reorder_items",{kind:"bookmark",group:"开发",order});
+assert.equal((await reorder(["other","missing"])).isError,true);
+assert.equal(second.sort_order,1);
+assert.equal((await reorder(["other"])).data.changed,2);
+assert.equal(second.sort_order,0);
+tables.bookmarks.pop();
+tables.bookmarks[0].sort_order=0;
+
 // Star 一个新仓库并放进不存在的分组：GitHub 上已 Star、数据库新增、分组自动新建
 const starred = await tool("star_repo", { repo: "https://github.com/acme/new-agent", group: "智能体" });
 assert.equal(starred.isError, false, starred.text);
+const release = await tool("get_star_releases",{repo:"acme/new-agent"});
+assert.equal(release.data?.versions[0].tagName,"v1",release.text);
 assert.equal(starred.data.createdGroup, "智能体");
 assert.ok(githubStarred.has("acme/new-agent"));
 const newStar = tables.github_stars.find((row) => row.full_name === "acme/new-agent");
@@ -175,4 +194,6 @@ assert.match((await tool("reorder_groups", { kind: "github", order: ["未分组"
 const listed = await tool("list_stars", { group: "AI 工具" });
 assert.deepEqual(listed.data.items.map((item) => item.repo), ["acme/new-agent"]);
 
-console.log("MCP 冒烟测试通过：访客 / 管理员工具列表、令牌校验和 10 个写入工具");
+const sync = await tool("sync_stars",{});
+assert.equal(sync.data?.synced,0,sync.text);
+console.log("MCP 冒烟测试通过，覆盖权限、收藏、API 卡片、同步、Release、排序和备注保护");

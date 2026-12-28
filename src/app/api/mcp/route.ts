@@ -1,4 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { mcpOwner } from "@/lib/mcp-auth";
+import { registerExtraTools } from "@/lib/mcp-extra";
 import { createMcpHandler } from "mcp-handler";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -14,18 +15,6 @@ export const maxDuration = 60;
 
 // MCP 接口：让 AI 客户端（Claude、Cursor 等）读取和整理收藏的网址与 GitHub Star
 // 不带令牌时和访客一样只能读公开内容；带上正确的 MCP_TOKEN 后能读全部，并且多出一组写入工具
-
-function sameSecret(a: string, b: string) {
-  const left = createHash("sha256").update(a).digest();
-  const right = createHash("sha256").update(b).digest();
-  return timingSafeEqual(left, right);
-}
-
-function configuredToken() {
-  const token = process.env.MCP_TOKEN?.trim();
-  // 保留 <...> 占位符时视为未配置
-  return token && !/^<.*>$/.test(token) ? token : null;
-}
 
 const json = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 1) }] });
 const failure = (message: string) => ({ isError: true, content: [{ type: "text" as const, text: message }] });
@@ -221,7 +210,7 @@ function registerWriteTools(server: McpServer) {
   }, async ({ kind, order, placement = "start" }) => attempt(() => reorderGroupList(kind, order, placement)));
 }
 
-const serverInfo = { name: "start-web", version: "1.2.0" };
+const serverInfo = { name: "start-web", version: "1.3.0" };
 
 const publicHandler = createMcpHandler((server) => registerReadTools(server, false), {
   serverInfo,
@@ -231,19 +220,18 @@ const publicHandler = createMcpHandler((server) => registerReadTools(server, fal
 const ownerHandler = createMcpHandler((server) => {
   registerReadTools(server, true);
   registerWriteTools(server);
+  registerExtraTools(server);
 }, {
   serverInfo,
-  instructions: "这是站长自己的浏览器开始页收藏，包括分组的网址书签和 GitHub Star（含未公开内容）。先用 collection_overview 了解全貌，再用 list_bookmarks / list_stars 筛选，需要深入了解某个仓库时用 get_star_details。写入工具会直接修改页面数据，star_repo / unstar_repo 还会改动 GitHub 账号；批量整理前先把计划告诉用户，确认后再执行。"
+  instructions: "这是站长自己的浏览器开始页收藏，包括分组的网址书签和 GitHub Star（含未公开内容）。先用 collection_overview 了解全貌，再用 list_bookmarks / list_stars 筛选，需要深入了解某个仓库时用 get_star_details。写入工具会直接修改页面数据，star_repo / unstar_repo 还会改动 GitHub 账号；也可查询 API 卡片概况、同步 Star、查询 Release、调整组内顺序和生成 AI 备注。不要把密钥传入工具或消息，导入请使用本机 Web Start Keys 工具。批量整理前先把计划告诉用户，确认后再执行。"
 });
 
 // 带了令牌就必须正确，免得客户端以为自己拿到的是全部数据和写入权限
 async function handler(request: Request) {
   const header = request.headers.get("authorization");
   if (!header) return publicHandler(request);
-  const bearer = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  const token = configuredToken();
-  if (bearer && token && sameSecret(bearer, token)) return ownerHandler(request);
-  return Response.json({ error: token ? "MCP 令牌不正确" : "服务端没有配置 MCP_TOKEN，请去掉 Authorization 头以访客身份访问" }, { status: 401 });
+  if (mcpOwner(request)) return ownerHandler(request);
+  return Response.json({ error: "MCP 令牌不正确或未配置" }, { status: 401 });
 }
 
 export { handler as GET, handler as POST, handler as DELETE };

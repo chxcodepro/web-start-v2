@@ -16,3 +16,5 @@ artifacts/android-signing/
 artifacts/ai-organize/
 
 .vercel
+artifacts/key-mcp/
+tools/key-mcp/__pycache__/
